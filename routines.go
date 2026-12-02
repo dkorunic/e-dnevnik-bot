@@ -586,6 +586,9 @@ func msgDedup(ctx context.Context, eDB *sqlitedb.Edb, wgFilter *sync.WaitGroup, 
 
 		dbFail := dedupFailures{sr: sr, dg: dg}
 
+		// Every scraped event, whatever dedup decides: see archiveEvents.
+		var archived []msgtypes.Message
+
 		var exams map[string][]msgtypes.Message
 		if dg != nil {
 			exams = make(map[string][]msgtypes.Message, len(dg.users))
@@ -602,6 +605,10 @@ func msgDedup(ctx context.Context, eDB *sqlitedb.Edb, wgFilter *sync.WaitGroup, 
 
 			if *debugEvents {
 				logger.Debug().Msgf("Received event for: %v/%v: %+v", g.Username, g.Subject, g)
+			}
+
+			if sr != nil && sr.archive != "" {
+				archived = append(archived, g)
 			}
 
 			// Before dedup: the digest also lists already-announced exams.
@@ -668,6 +675,7 @@ func msgDedup(ctx context.Context, eDB *sqlitedb.Edb, wgFilter *sync.WaitGroup, 
 
 		if sr != nil {
 			markSeeded(ctx, eDB, sr, seeded, codeSeeded)
+			archiveEvents(ctx, sr, archived)
 		}
 
 		if dg != nil {

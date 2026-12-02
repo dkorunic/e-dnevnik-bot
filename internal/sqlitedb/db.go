@@ -49,10 +49,7 @@ func New(ctx context.Context, filePath string) (*Edb, error) {
 
 	logger.Debug().Msgf("Opening database: %v", filePath)
 
-	// Encoded so a '?', '#' or '%' cannot corrupt the pragma query.
-	sqlitePath := "file:" + sqliteURIEscape(filePath) + DefaultDBOptions
-
-	db, err := sql.Open("sqlite", sqlitePath)
+	db, err := sql.Open("sqlite", DSN(filePath))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrSqliteOpen, err)
 	}

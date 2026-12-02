@@ -63,6 +63,12 @@ func sqliteURIEscape(path string) string {
 	return strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(path)
 }
 
+// DSN is the driver name for filePath with the store's pragmas. Encoded so a
+// '?', '#' or '%' in the path cannot corrupt the pragma query.
+func DSN(filePath string) string {
+	return "file:" + sqliteURIEscape(filePath) + DefaultDBOptions
+}
+
 // dbExists reports whether filePath exists. Stat, not Lstat, so a dangling
 // symlink reads as absent: otherwise first-run seeding is skipped and the next
 // run floods.

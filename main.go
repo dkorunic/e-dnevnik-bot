@@ -470,7 +470,7 @@ func runPollCycle(ctx context.Context, cfg config.TomlConfig, hold bool) {
 
 	scrapeStage(ctx, &wgScrape, gradesScraped, cfg, failed)
 
-	msgDedup(ctx, eDB, &wgFilter, gradesScraped, gradesMsg, dg, &seedRun{failed: failed, users: usernames(cfg.User)})
+	msgDedup(ctx, eDB, &wgFilter, gradesScraped, gradesMsg, dg, &seedRun{failed: failed, archive: *archiveFile, users: usernames(cfg.User)})
 
 	if hold {
 		holdAlerts(&wgMsg, gradesMsg)

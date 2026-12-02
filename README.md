@@ -22,6 +22,7 @@
   - [Docker Compose](#running-using-docker-compose)
   - [Authorizing Google Calendar on a desktop](#authorizing-google-calendar-on-a-desktop)
   - [GitHub Actions](#running-in-github-actions)
+  - [Keeping an event archive](#keeping-an-event-archive)
 
 ## About
 
@@ -95,6 +96,7 @@ FLAGS
   -g, --calendartoken STRING     Google Calendar token file (default: calendar_token.json)
   -c, --cpuprofile STRING        CPU profile output file
   -m, --memprofile STRING        memory profile output file
+      --archive STRING           keep every scraped event in this SQLite file for your own analysis (off when empty)
   -i, --interval DURATION        interval between polls when in daemon mode (default: 1h0m0s)
   -p, --relevance DURATION       maximum relevance period for grade and exam events (0 = unlimited) (default: 720h0m0s)
   -r, --retries UINT             number of retry attempts on error (default: 3)
@@ -113,6 +115,7 @@ FLAGS
 | `-t` | Sends a test message through every chat backend using a throwaway database, and exits non-zero if a send fails. Calendars accept only exams, so `-t` does not exercise them. |
 | `--exams=false`, `--nationalexams=false`, `--absences=false`, `--notes=false` | Stops those alerts on every backend, calendars included. Events are still recorded as seen, so re-enabling does not replay them. Exams still appear in the digest. |
 | `--digest=false` | Same as `enabled = false` in `[digest]`. |
+| `--archive` | Keeps every scraped event in its own SQLite file, without duplicates, for your own queries or an LLM. See [Keeping an event archive](#keeping-an-event-archive). Off by default. |
 | `--driftcheck` | Cross-checks each scrape against the portal's own subject averages and table headers, and its absence counts, and reports an absence or notes page it cannot read. A finding on two consecutive scrapes exits non-zero and sends a "🛠️ PROMJENA PORTALA" warning, at most once a week per user. Off by default. |
 
 Exit status is non-zero when a scrape or a send fails.
@@ -134,6 +137,7 @@ Exit status is non-zero when a scrape or a send fails.
 |---|---|---|
 | `.e-dnevnik.toml` | Passwords and tokens | By you; tightened to `0600` on every load (warns if it cannot) |
 | `.e-dnevnik.db.sqlite` | Seen events and delivery queues | `0600` |
+| `--archive` file | Every scraped event, kept for your own analysis | `0600`, only with `--archive` |
 | `.e-dnevnik.wa.sqlite` | WhatsApp session | `0600`, working directory |
 | `calendar_token.json` | Google OAuth2 token | `0600`, working directory (`-g`) |
 
@@ -407,3 +411,62 @@ Without `--workdir` or `working_dir`, point to the file with `--calendartoken /e
 GitHub-hosted runners are outside Croatia and [blocked](#about). A self-hosted runner in Croatia can use the [workflow by Luka Kladaric](https://gist.github.com/allixsenos/f12977de767f32450f435ec2f33b93f0), which renders the configuration from secrets and commits the database back to the repository.
 
 The bot exits non-zero on a failed scrape or send. Run the steps that delete the configuration and commit the database with `if: ${{ !cancelled() }}`: on the commit step alone, a failed run would commit your passwords.
+
+### Keeping an event archive
+
+`--archive events.sqlite` keeps every grade, exam, reading, final grade, national exam, absence and note the bot scrapes, one row each, in a separate SQLite file you can query with `sqlite3`, Datasette or an LLM tool. It holds no passwords, but it does hold children's grades and teachers' notes: treat it like the database and keep it private.
+
+- **It records what the portal shows, not what was alerted.** First-run, already-seen, old and `--exams=false`-style suppressed events are all kept. The first poll after enabling it fills in the current school year; earlier years are no longer on the portal.
+- **Nothing is duplicated and nothing expires.** A row seen again only updates `last_seen` and, for grades, the subject `average`. When an event changes on the portal (an edited note, an absence that gets excused), the new version becomes a new row and the old one keeps its last `last_seen`, so rows whose `last_seen` is older than the latest for the same user and `code` are history (per code, because an absence or notes page the portal fails to serve is skipped for that poll while grades are still written).
+- A user whose scrape failed is not written that poll. Writing the archive never delays or blocks alerts: an error is logged and the next poll writes the same rows.
+- Deleting the file starts it over; it is independent of `.e-dnevnik.db.sqlite`.
+
+| Column | Contents |
+|---|---|
+| `username` | The `[[user]]` the event belongs to |
+| `code` | `grade`, `exam`, `reading`, `finalgrade`, `nationalexam`, `absence` or `note` |
+| `subject`, `class` | Subject without the `/ Class` suffix, and the class when known. Final grades and notes keep the suffix and leave `class` empty |
+| `event_date` | `YYYY-MM-DD`, or NULL when the portal gives no date (notes). Grade and reading dates have no year on the portal: September to December is the year the school year of the first sighting began, January to August the next |
+| `fields` | JSON array of `[label, value]` pairs, as in the alert |
+| `average` | The subject's average when last seen (grades only) |
+| `first_seen`, `last_seen` | UTC, `YYYY-MM-DDTHH:MM:SSZ` |
+
+Read it with `sqlite3 -readonly -safe` (SQLite 3.37 or later): `-readonly` refuses writes, and `-safe` refuses `ATTACH`, `.shell` and other commands that reach outside the file. Both are safe while the bot is running.
+
+```sh
+# Upcoming exams
+sqlite3 -readonly -safe -json events.sqlite "SELECT username, subject, event_date, fields FROM events
+  WHERE code = 'exam' AND event_date >= date('now') ORDER BY event_date"
+
+# This school year's grades in one subject, with labels
+sqlite3 -readonly -safe events.sqlite "SELECT event_date, j.value->>0, j.value->>1 FROM events, json_each(fields) j
+  WHERE code = 'grade' AND subject = 'Matematika' ORDER BY event_date"
+
+# Only what the portal shows now: drop rows superseded by a later version
+sqlite3 -readonly -safe -json events.sqlite "SELECT * FROM events e WHERE last_seen =
+  (SELECT max(last_seen) FROM events WHERE username = e.username AND code = e.code)"
+```
+
+#### Using the archive with an LLM
+
+An assistant that can run shell commands (Claude Code, Codex CLI, Gemini CLI and the like) can query the file directly. Allow it only the `sqlite3 -readonly -safe events.sqlite` command and start the session with something like:
+
+```text
+events.sqlite holds my children's school records from e-Dnevnik. Query it only with
+`sqlite3 -readonly -safe -json events.sqlite "<SELECT …>"`. Table events: username
+(child), code (grade, exam, reading, finalgrade, nationalexam, absence, note), subject,
+class, event_date (YYYY-MM-DD or NULL), fields (JSON array of [label, value] pairs,
+labels in Croatian), average (subject average, grades only), first_seen, last_seen
+(UTC). A row whose last_seen is older than the latest for the same username and code
+is a superseded version. Grades are 1-5. Example: which exams are coming up in the next
+two weeks, and what has each child scored in those subjects so far?
+```
+
+For a chat-only assistant, export a file and upload it:
+
+```sh
+sqlite3 -readonly -safe -json events.sqlite "SELECT username, code, subject, event_date, fields, average
+  FROM events ORDER BY username, event_date" > events.json
+```
+
+Either way, the rows go to the assistant's provider: names, grades, absences and teachers' notes about your children. Check that provider's data-retention and training settings first, or use a local model.

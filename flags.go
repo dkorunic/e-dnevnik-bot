@@ -30,7 +30,7 @@ const (
 var (
 	debug, debugEvents, daemon, help, emulation, colorLogs, version, jitter, readingList *bool
 	examAlerts, nationalExamAlerts, digestAlerts, driftCheck, absenceAlerts, noteAlerts  *bool
-	confFile, dbFile, cpuProfile, memProfile, calTokFile                                 *string
+	confFile, dbFile, cpuProfile, memProfile, calTokFile, archiveFile                    *string
 	tickInterval, relevancePeriod                                                        *time.Duration
 	retries                                                                              *uint
 	quietHours                                                                           *quietWindow
@@ -61,6 +61,7 @@ func parseFlags() {
 	calTokFile = fs.String('g', "calendartoken", DefaultCalendarToken, "Google Calendar token file")
 	cpuProfile = fs.String('c', "cpuprofile", "", "CPU profile output file")
 	memProfile = fs.String('m', "memprofile", "", "memory profile output file")
+	archiveFile = fs.StringLong("archive", "", "keep every scraped event in this SQLite file for your own analysis (off when empty)")
 
 	tickInterval = fs.Duration('i', "interval", DefaultTickInterval, "interval between polls when in daemon mode")
 	relevancePeriod = fs.Duration('p', "relevance", DefaultRelevancePeriod, "maximum relevance period for grade and exam events (0 = unlimited)")

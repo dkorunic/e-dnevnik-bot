@@ -46,6 +46,7 @@ Root package `main`:
 | `fetch` | Portal HTTP client: SAML/SSO login, class list, grades, ICS, absences, notes. 120 s per request. Impersonates Chrome 158 | `enetx/surf` |
 | `scrape` | HTML to `Message`; retry; per-user budget of at least 20 min; drift checks (`drift.go`) | `goquery`, `retry-go/v5` |
 | `sqlitedb` | KV store on one `kv(key, value, expires_at)` table; 4 connections; expired-row sweep on open | `modernc.org/sqlite` |
+| `archive` | `--archive`: readable `events` table, upserted per sighting, separate file | `sqlitedb` |
 | `codec` | CBOR encoding of queued messages | `fxamacker/cbor/v2` |
 | `queue` | Per-messenger failed-message queues and the outbox | `sqlitedb`, `codec` |
 | `messenger` | The eight backends and their shared send logic (`common.go`) | one SDK per backend, `go.uber.org/ratelimit` |
@@ -65,7 +66,7 @@ ticker fires (re-armed past quiet hours by nextPollDelay; first poll always runs
   scrapers                     one goroutine per user; failures recorded in userSet
                                /absent and /notes optional: unreadable or failed skips that code
   msgDedup                     single goroutine, for each event:
-    collect exams for the digest (before dedup)
+    collect exams for the digest, and every event for --archive (before dedup)
     key = SHA-256(username, subject, Fields)     Average is appended after this
     CheckAndFlagOutbox(key)                      one transaction:
       forward = not first run for this user (nor for this user and code, for Absence and Note)
@@ -77,6 +78,7 @@ ticker fires (re-armed past quiet hours by nextPollDelay; first poll always runs
   after scrapers close:
     markSeeded                 users whose scrape succeeded, and their late-code markers
                                (not for a code whose page was skipped this cycle)
+    archiveEvents              with --archive: upsert users whose scrape succeeded; errors only warn
     sendDigests                at most one per user per week; bypasses dedup
     sendDriftAlerts            with --driftcheck; bypasses dedup
   msgSend                      dispatch() to each sink; a full buffer spills to its queue
@@ -102,6 +104,7 @@ ticker fires (re-armed past quiet hours by nextPollDelay; first poll always runs
 
 - Queue rows are read without being removed and deleted only after their outcome is durable, so delivery is at-least-once. Legacy aggregate rows are migrated and multi-message rows split on fetch.
 - `.e-dnevnik.wa.sqlite` is the `whatsmeow` session. `calendar_token.json` is the OAuth2 token, with the issuing `client_id`.
+- With `--archive`, a separate file holds one `events` row per distinct event: `id` is SHA-256 of `(username, code, subject without the class suffix, fields)`; a repeat sighting only advances `last_seen` and `average`, so a changed event leaves its old row behind as history. Kept apart from the dedup store because their lifecycles differ: deleting the dedup database to reset alerts must not erase the history, and the archive never expires.
 - There is no in-memory cache between cycles.
 
 ## 5. Messengers

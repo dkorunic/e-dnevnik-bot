@@ -16,6 +16,7 @@ All sub-packages live under `internal/` (enforced by the Go toolchain — nothin
 | `internal/fetch` | Chrome-impersonating HTTP client for e-Dnevnik (`enetx/surf`, SAML/SSO auth, cookie jar). |
 | `internal/scrape` | Parses `fetch/` HTML into `msgtypes.Message` events. |
 | `internal/sqlitedb` | SQLite KV dedup store. |
+| `internal/archive` | `--archive`: readable SQLite mirror of every scraped event. |
 | `internal/codec` | CBOR (`fxamacker/cbor/v2`) encode/decode for `[]Message` queue persistence. |
 | `internal/queue` | Dead-letter queue built on `sqlitedb` + `codec`. |
 | `internal/messenger` | Eight messenger backends (Discord/Telegram/Slack/Mail/Calendar/CalDAV/WhatsApp/Webhook). |
@@ -38,6 +39,7 @@ Root-level files in the `main` package:
 | `quiet.go` | `quietWindow` (the `-q` flag value), `nextPollDelay` and `pollRuns`. |
 | `seed.go` | Per-user first-run markers: `loadSeeded`, `markSeeded`. |
 | `digest.go` | Weekly exam digest and `userSet`, the per-cycle record of failed and drifted users. |
+| `archive.go` | `archiveEvents`: writes the cycle's events to the `--archive` file. |
 | `drift.go` | Two-cycle confirmation and weekly alert for portal drift (`sendDriftAlerts`). |
 
 ---
@@ -134,6 +136,10 @@ A user's first run stores hashes but forwards nothing. This prevents flooding on
 "First run" is decided **per user**, through a `seeded\x00<user>` marker that `markSeeded` writes only after that user's scrape succeeded (not in the cycle's `failed` set, ctx not cancelled). A login that finds no active classes returns `scrape.ErrNoActiveClasses`, which joins that set without failing the run: seeding on nothing would alert the user's history next cycle. It used to be decided for the whole database ("does any row exist"), so a first run that scraped user A but not B left B unseeded and the next cycle alerted B's entire history; adding a `[[user]]` to an existing install did the same. A database from before the markers (rows, but no `seeded-migrated` key) is migrated once by `loadSeeded`: every configured user is marked seeded, because the alternative is losing a cycle of alerts on upgrade. Accepted cost: a `[[user]]` added in that same upgrade alerts its history once. `msgDedup` with a nil `seedRun` keeps the old whole-database rule; only tests pass nil.
 
 **A newly scraped event code seeds on its own.** Installs are already seeded when a code is added, so its first cycle would alert the user's whole history of it: every absence of the school year, every `/notes` section down to the "Učenik nema…" placeholders. `lateSeedCodes` (Absence, Note) therefore gets a silent first run per user and code, marked `seeded-code\x00<code>\x00<user>` by `markSeeded` on the same terms as the user marker, and also not for a code whose page that scrape skipped (`scrape.SkippedError`, `userSet.skippedCode`): a first run that saw none of it must not settle. Append any future scraped code there; never remove one. An unreadable marker set records the codes silently and writes no marker, delaying alerts rather than flooding.
+
+### The archive is not an alert log — `archive.go`, `internal/archive`
+
+`--archive` mirrors what the portal shows, so `msgDedup` collects every event **before** `CheckAndFlagOutbox` and `archiveEvents` writes them after the loop. Never gate it on `forward` or on a fresh flag: a third-party attempt did, and existing installs got an empty table while first-run, alias and suppressed events were never recorded. A user in the cycle's `failed` set is not written, so `last_seen` means "on the portal at the user's last complete scrape of that code" and older rows are superseded history. Per code, because a skipped page (`SkippedError`) leaves that code's rows behind while the user's others advance. Errors only warn: no outbox, queue or detached context, because the next cycle re-serves the same rows, and an optional mirror must never cost an alert. Its identity strips the count-dependent class suffix (`canonical`, cf. `classAliases`); changing what `eventID` hashes duplicates every user's archive once. It is a separate file on purpose (deleting the dedup database must not erase it, and the dedup TTL must not apply).
 
 ### TTL-based dedup re-fires after ~1 year — `internal/sqlitedb/db.go:CheckAndFlagTTL`
 

@@ -76,8 +76,9 @@ func loadCodeSeeded(ctx context.Context, eDB *sqlitedb.Edb) map[string]bool {
 // password, SIGTERM) left B unseeded, and the next cycle alerted B's entire
 // history. Adding a [[user]] to an existing install did the same.
 type seedRun struct {
-	failed *userSet // users whose scrape failed this cycle
-	users  []string // configured usernames
+	failed  *userSet // users whose scrape failed this cycle
+	archive string   // --archive file, empty when off
+	users   []string // configured usernames
 }
 
 // loadSeeded reports, per configured user, whether their first run is done.

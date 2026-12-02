@@ -38,6 +38,8 @@ func TestMain(m *testing.M) {
 	rp := time.Duration(0)
 	relevancePeriod = &rp
 
+	archiveFile = new("")
+
 	os.Exit(m.Run())
 }
 
