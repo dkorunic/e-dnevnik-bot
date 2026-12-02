@@ -114,7 +114,7 @@ func (a *DB) Upsert(ctx context.Context, events []msgtypes.Message, now time.Tim
 		}
 
 		if _, err = stmt.ExecContext(ctx,
-			eventID(g.Username, g.Code, subject, fields), g.Username, codeName(g.Code), subject,
+			eventID(g, subject, fields), g.Username, codeName(g.Code), subject,
 			nullable(g.Class), eventDate(g.Timestamp), string(pairs), nullable(g.Average), seen, seen,
 		); err != nil {
 			return fmt.Errorf("%w: %w", ErrUpsert, err)
@@ -148,11 +148,18 @@ func canonical(g msgtypes.Message) (string, []string) {
 }
 
 // eventID separates its inputs with 0x00, which never occurs in portal text,
-// so a boundary shift cannot collide.
-func eventID(user string, code msgtypes.EventCode, subject string, fields []string) []byte {
+// so a boundary shift cannot collide. The date is identity: grade and reading
+// fields carry no year and the archive never expires, so without it next
+// year's identical grade would merge into this year's row.
+func eventID(g msgtypes.Message, subject string, fields []string) []byte {
 	h := sha256.New()
 
-	for _, s := range append([]string{user, codeName(code), subject}, fields...) {
+	var date string
+	if !g.Timestamp.IsZero() {
+		date = g.Timestamp.Format(time.DateOnly)
+	}
+
+	for _, s := range append([]string{g.Username, codeName(g.Code), subject, date}, fields...) {
 		h.Write([]byte(s))
 		h.Write([]byte{0})
 	}

@@ -184,3 +184,23 @@ func TestOpenIsPrivate(t *testing.T) {
 		t.Errorf("mode = %v, want 0600: the archive holds children's data", fi.Mode().Perm())
 	}
 }
+
+// TestUpsertSameRowNextYearIsNewRow: grade and reading fields carry no year
+// and the archive never expires, so the date must be identity or next year's
+// identical grade merges into this year's row and is lost.
+func TestUpsertSameRowNextYearIsNewRow(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "a.sqlite")
+
+	thisYear := grade("Matematika", "", "5", "")
+	nextYear := thisYear
+	nextYear.Timestamp = thisYear.Timestamp.AddDate(1, 0, 0)
+
+	upsert(t, path, t1, thisYear)
+	upsert(t, path, t2, nextYear)
+
+	if got := rows(t, path); len(got) != 2 {
+		t.Fatalf("got %d rows, want 2: a year apart is a different grade", len(got))
+	}
+}

@@ -675,7 +675,6 @@ func msgDedup(ctx context.Context, eDB *sqlitedb.Edb, wgFilter *sync.WaitGroup, 
 
 		if sr != nil {
 			markSeeded(ctx, eDB, sr, seeded, codeSeeded)
-			archiveEvents(ctx, sr, archived)
 		}
 
 		if dg != nil {
@@ -686,6 +685,12 @@ func msgDedup(ctx context.Context, eDB *sqlitedb.Edb, wgFilter *sync.WaitGroup, 
 		// counts on re-enabling, so a stale first sighting can confirm at once.
 		if sr != nil && *driftCheck {
 			sendDriftAlerts(ctx, eDB, sr, gradesMsg, time.Now())
+		}
+
+		// Last: an optional mirror must not delay or, by panicking, cost the
+		// digest or a drift alert.
+		if sr != nil {
+			archiveEvents(ctx, sr, archived)
 		}
 	})
 }
