@@ -431,7 +431,7 @@ The bot exits non-zero on a failed scrape or send. Run the steps that delete the
 | `average` | The subject's average when last seen (grades only) |
 | `first_seen`, `last_seen` | UTC, `YYYY-MM-DDTHH:MM:SSZ` |
 
-Read it with `sqlite3 -readonly -safe` (SQLite 3.37 or later): `-readonly` refuses writes, and `-safe` refuses `ATTACH`, `.shell` and other commands that reach outside the file. Both are safe while the bot is running.
+Read it with `sqlite3 -readonly -safe` (SQLite 3.37 or later): `-readonly` refuses writes, and `-safe` refuses `ATTACH`, `.shell` and other commands that reach outside the file. Both are safe while the bot is running. In Docker, pass a path inside the volume (`--archive /ednevnik/events.sqlite`). With Docker Desktop on macOS or Windows, the bot runs in a Linux VM and SQLite cannot share its write-ahead log with the host, so query a copy: stop the container, copy `events.sqlite` and its `-wal` file out of `ednevnik/`, and start it again.
 
 ```sh
 # Upcoming exams
