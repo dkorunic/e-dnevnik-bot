@@ -1237,3 +1237,47 @@ func TestDoSAMLRequestDistinguishesMarkerDriftFromBadCredentials(t *testing.T) {
 		})
 	}
 }
+
+// TestOptionalPagesFetchTheirEndpoints: /absent and /notes are read like every
+// other data page, so a login page served in place of either is a lapsed
+// session, not an empty page.
+func TestOptionalPagesFetchTheirEndpoints(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		get  func(*Client) ([]byte, error)
+		path string
+	}{
+		{(*Client).GetAbsences, "/absent"},
+		{(*Client).GetNotes, "/notes"},
+	} {
+		var got atomic.Value
+
+		c := newStubClient(t.Context(), roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			got.Store(req.URL.Path)
+
+			return stringResponse(req, http.StatusOK, authedPage), nil
+		}))
+
+		body, err := tt.get(c)
+		if err != nil || string(body) != authedPage {
+			t.Errorf("%v: body %q, err %v", tt.path, body, err)
+		}
+
+		if p, _ := got.Load().(string); p != tt.path {
+			t.Errorf("requested %q, want %q", p, tt.path)
+		}
+
+		// HTML, as the portal labels it: hasAuthMarker exempts anything else.
+		expired := newStubClient(t.Context(), roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			resp := stringResponse(req, http.StatusOK, loginPageWithToken)
+			resp.Header.Set("Content-Type", "text/html; charset=utf-8")
+
+			return resp, nil
+		}))
+
+		if _, err := tt.get(expired); !errors.Is(err, ErrSessionExpired) {
+			t.Errorf("%v on a login page: err %v, want ErrSessionExpired", tt.path, err)
+		}
+	}
+}

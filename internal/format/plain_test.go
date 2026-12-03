@@ -119,3 +119,18 @@ func TestPlainFormatSubjectAllCodes(t *testing.T) {
 		})
 	}
 }
+
+// TestPlainBody: the webhook JSON carries the header as its title, so the body
+// must hold the pairs alone, padding cells skipped like everywhere else.
+func TestPlainBody(t *testing.T) {
+	t.Parallel()
+
+	got := PlainBody([]string{"Datum", "Bilješka", "Ocjena"}, []string{"8.9.", "", "5"})
+	if want := "Datum: 8.9.\nOcjena: 5\n"; got != want {
+		t.Errorf("PlainBody() = %q, want %q", got, want)
+	}
+
+	if got := PlainBody(nil, nil); got != "" {
+		t.Errorf("PlainBody(nil) = %q, want empty", got)
+	}
+}
