@@ -682,6 +682,24 @@ func TestIsStaleEventLeapDay(t *testing.T) {
 	}
 }
 
+// TestIsStaleEventUsesNow: the year is resolved against now, so the age must be
+// measured from now as well. Against the wall clock, a fixed now years back read
+// every recent event as stale.
+func TestIsStaleEventUsesNow(t *testing.T) {
+	setRelevancePeriod(t, 30*24*time.Hour)
+
+	now := time.Date(2020, 6, 1, 12, 0, 0, 0, time.UTC)
+
+	for _, g := range []msgtypes.Message{
+		{Code: msgtypes.Exam, Username: "u", Subject: "Matematika", Timestamp: now.AddDate(0, 0, -5)},
+		{Code: msgtypes.Grade, Username: "u", Subject: "Matematika", Fields: []string{"27.5."}},
+	} {
+		if isStaleEvent(g, now) {
+			t.Errorf("code %v five days before now was treated as stale", g.Code)
+		}
+	}
+}
+
 // TestIsStaleEventBlankDateIsNotAnError: cellValues pads empty cells, so a
 // subject whose first column is blank is padding, not portal drift. Logging it
 // at Error emits one line per event per cycle, forever.

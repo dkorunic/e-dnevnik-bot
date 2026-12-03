@@ -846,7 +846,7 @@ func isStaleEvent(g msgtypes.Message, now time.Time) bool {
 
 	switch {
 	case g.Code == msgtypes.Exam && !g.Timestamp.IsZero():
-		if time.Since(g.Timestamp) > *relevancePeriod {
+		if now.Sub(g.Timestamp) > *relevancePeriod {
 			logger.Warn().Msgf("Ignoring old exam event: %v/%v", g.Username, g.Subject)
 
 			return true
@@ -877,7 +877,7 @@ func isStaleEvent(g msgtypes.Message, now time.Time) bool {
 			return false
 		}
 
-		if time.Since(resolved) > *relevancePeriod {
+		if now.Sub(resolved) > *relevancePeriod {
 			logger.Warn().Msgf("Ignoring changes in an old event: %v/%v", g.Username, g.Subject)
 
 			return true

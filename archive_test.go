@@ -44,6 +44,10 @@ func archivedUsers(t *testing.T, path string) map[string]int {
 		out[u] = n
 	}
 
+	if err := rs.Err(); err != nil {
+		t.Fatal(err)
+	}
+
 	return out
 }
 
