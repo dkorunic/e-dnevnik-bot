@@ -20,6 +20,7 @@ const (
 	DefaultConfFile        = ".e-dnevnik.toml"     // default configuration filename
 	DefaultCalendarToken   = "calendar_token.json" // default Google Calendar token file
 	DefaultTickInterval    = 1 * time.Hour         // default (and minimal permitted value) is 1 tick per 1h
+	MaxTickInterval        = 365 * 24 * time.Hour  // ceiling: jitter scales the interval by up to 1.1 as a float
 	DefaultRelevancePeriod = 720 * time.Hour       // default relevance window for grade/exam events (~30 days)
 	DefaultRetries         = 3                     // default retry attempts
 	DefaultDBPath          = ".e-dnevnik.db"       // default SQLite DB
@@ -121,6 +122,16 @@ func clampFlags() {
 			durafmt.Parse(DefaultTickInterval).String(), durafmt.Parse(DefaultTickInterval).String())
 
 		*tickInterval = DefaultTickInterval
+	}
+
+	// Jitter converts up to 1.1 times the interval from float64, and Go leaves
+	// an out-of-range conversion undefined: amd64 wraps it negative, and the
+	// ticker's Reset panics on the first poll.
+	if *tickInterval > MaxTickInterval {
+		logger.Info().Msgf("Poll interval is above %v, so I will use %v",
+			durafmt.Parse(MaxTickInterval).String(), durafmt.Parse(MaxTickInterval).String())
+
+		*tickInterval = MaxTickInterval
 	}
 
 	// Still polls once per window, so a warning: it may be a swapped range.

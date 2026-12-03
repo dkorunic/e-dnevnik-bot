@@ -414,6 +414,18 @@ func TestParseFlagsClamps(t *testing.T) {
 			},
 		},
 		{
+			name: "an interval past the ceiling is lowered to it",
+			args: "-i 2500000h",
+			check: func(t *testing.T, got parsedFlags) {
+				t.Helper()
+
+				if got.TickInterval != MaxTickInterval {
+					t.Errorf("tickInterval = %v, want it clamped to %v — jitter overflows past it and the ticker panics on amd64",
+						got.TickInterval, MaxTickInterval)
+				}
+			},
+		},
+		{
 			name: "negative relevance period resets to unlimited",
 			args: "--relevance -5h",
 			check: func(t *testing.T, got parsedFlags) {

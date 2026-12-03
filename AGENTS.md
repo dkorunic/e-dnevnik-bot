@@ -48,7 +48,7 @@ Docs: a change to behaviour, flags, config keys, packages or tasks updates `READ
 | `-d` / `--daemon` | Continuous polling mode |
 | `-j` / `--jitter` | ±10% continuous jitter on poll interval |
 | `-c <file>` / `-m <file>` | CPU / heap pprof profiles |
-| `-i <duration>` | Poll interval (minimum 1h) |
+| `-i <duration>` | Poll interval (minimum 1h, maximum 8760h) |
 | `-p <duration>` | Relevance period for grades and exams (default `720h`, `0` = unlimited) |
 | `-q <HH:MM-HH:MM>` / `--quiethours` | Daily local-time window with no polls, daemon mode only (default `23:00-06:00`, `off` disables) |
 | `--readinglist` | Process reading list events |
@@ -78,7 +78,7 @@ Docs: a change to behaviour, flags, config keys, packages or tasks updates `READ
 
 - **WhatsApp first run**: interactive QR or phone PIN pairing (`.e-dnevnik.wa.sqlite`). Cannot be automated.
 - **Google Calendar first run**: local HTTP on `:9080` or a free port, browser OAuth2 consent with PKCE (`calendar_token.json`). OAuth clients are embedded.
-- **Poll interval floor**: clamped to 1h in `flags.go`.
+- **Poll interval floor**: clamped to 1h in `flags.go`, and to a one-year ceiling (`MaxTickInterval`) so jitter cannot overflow.
 - **Scrape budget**: at least 20 minutes per user, per cycle.
 - **Credentials**: read once at startup; rotating one needs a restart.
 - **GOMEMLIMIT**: auto-tuned to 90% of cgroup/system memory.

@@ -107,7 +107,7 @@ FLAGS
 |---|---|
 | `-0` | Implies `-v`. Writes grades and teachers' notes to the log. |
 | `-b` | `.sqlite` is appended to the path: the file on disk is `.e-dnevnik.db.sqlite`. |
-| `-i` | Minimum and default `1h`; lower values are raised to it. |
+| `-i` | Minimum and default `1h`; lower values are raised to it. Maximum one year (`8760h`); higher values are lowered to it. |
 | `-j` | ±10% random jitter on the poll interval. |
 | `-p` | An older event is recorded as seen and never alerted, so a grade backdated past this period produces no alert. |
 | `-q` | Daily window in local time, end exclusive; `off` disables it. A poll due inside the window waits for its end. The first poll after startup always runs, to catch a bad password early; inside the window it logs in and scrapes, but its alerts wait for the next poll. One-shot runs and `-t` ignore it. A window leaving less than one interval per day logs a warning and polls once a day. |

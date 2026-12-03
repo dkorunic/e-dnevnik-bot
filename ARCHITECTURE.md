@@ -147,7 +147,7 @@ Webhook endpoints are independent, so none of its failures stop the cycle.
 - On SIGTERM the context is cancelled. Queue writes detach from it (`context.WithoutCancel`, 5 s). Unflagged events are simply scraped again.
 - The systemd watchdog runs in `bgWG`, awaited for at most `exitDelay` (10 s).
 - `exitWithError` latches for the process lifetime and sets the exit status.
-- Poll jitter is continuous over `[0.9, 1.1)`. The poll interval has a 1 h floor.
+- Poll jitter is continuous over `[0.9, 1.1)`. The poll interval has a 1 h floor and a one-year ceiling, which keeps the jittered value inside `time.Duration`.
 
 ## 7. Security
 

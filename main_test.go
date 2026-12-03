@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -53,6 +54,24 @@ func TestDurationRandJitter(t *testing.T) {
 		jittered := durationRandJitter(duration)
 		if jittered < min || jittered > max {
 			t.Errorf("jittered duration %v is outside the expected range [%v, %v]", jittered, min, max)
+		}
+	}
+}
+
+// TestDurationRandJitterAtCeiling: the largest interval clampFlags lets through
+// must survive jitter's float round trip. Past int64, amd64 wraps the delay
+// negative and ticker.Reset panics, while arm64 saturates, so the bound is
+// checked by arithmetic as well as by sampling.
+func TestDurationRandJitterAtCeiling(t *testing.T) {
+	t.Parallel()
+
+	if float64(MaxTickInterval)*1.1 >= math.MaxInt64 {
+		t.Fatalf("MaxTickInterval %v jittered by 1.1 overflows time.Duration", MaxTickInterval)
+	}
+
+	for range 100 {
+		if d := durationRandJitter(MaxTickInterval); d < MaxTickInterval*9/10 || d > MaxTickInterval*11/10 {
+			t.Fatalf("jittered ceiling %v is outside [0.9, 1.1] of %v", d, MaxTickInterval)
 		}
 	}
 }
