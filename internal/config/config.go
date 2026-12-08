@@ -368,6 +368,7 @@ func checkUserConf(config *TomlConfig) {
 const (
 	WebhookJSON = "json"
 	WebhookText = "text"
+	WebhookChat = "chat" // {"text": …}: Google Chat, Mattermost, Rocket.Chat incoming webhooks
 )
 
 // WebhookLabel names a webhook URL for logs by scheme and host alone: the path
@@ -421,9 +422,9 @@ func checkWebhookConf(config *TomlConfig) {
 
 		seen[w.URL] = struct{}{}
 
-		if w.Format != "" && w.Format != WebhookJSON && w.Format != WebhookText {
-			logger.Fatal().Msgf("Configuration error: webhook %v format %q must be %q or %q",
-				label, w.Format, WebhookJSON, WebhookText)
+		if w.Format != "" && w.Format != WebhookJSON && w.Format != WebhookText && w.Format != WebhookChat {
+			logger.Fatal().Msgf("Configuration error: webhook %v format %q must be %q, %q or %q",
+				label, w.Format, WebhookJSON, WebhookText, WebhookChat)
 		}
 
 		// Caught here, not at send time, where the transport's rejection would

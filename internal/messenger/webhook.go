@@ -239,11 +239,20 @@ func postWebhook(ctx context.Context, h config.Webhook, g msgtypes.Message) erro
 	return err
 }
 
-// webhookBody renders g as the endpoint's format: the JSON payload, or the
-// plain-text alert (ntfy publishes a text body as is).
+// webhookBody renders g as the endpoint's format: the JSON payload, the
+// plain-text alert (ntfy publishes a text body as is), or that text as the
+// {"text": …} body chat incoming webhooks take. Google Chat rejects unknown
+// fields, so chat cannot reuse the JSON payload.
 func webhookBody(f string, g msgtypes.Message) ([]byte, string, error) {
-	if f == config.WebhookText {
+	switch f {
+	case config.WebhookText:
 		return []byte(format.PlainMsg(g.Username, g.Subject, g.Code, g.Descriptions, g.Fields)), "text/plain; charset=utf-8", nil
+	case config.WebhookChat:
+		b, err := json.Marshal(struct {
+			Text string `json:"text"`
+		}{format.PlainMsg(g.Username, g.Subject, g.Code, g.Descriptions, g.Fields)})
+
+		return b, "application/json", err
 	}
 
 	b, err := json.Marshal(webhookPayload{

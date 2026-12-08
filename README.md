@@ -41,7 +41,7 @@ e-Dnevnik bot is a self-hosted service that polls the [CARNet e-Dnevnik](https:/
 Alerts go to every enabled backend:
 
 - [Telegram](https://telegram.org/), [Discord](https://discord.com/), [Slack](https://slack.com/), [WhatsApp](https://www.whatsapp.com/), e-mail (SMTP)
-- Any HTTP webhook: [ntfy](https://ntfy.sh/), [Gotify](https://gotify.net/), [Home Assistant](https://www.home-assistant.io/), n8n, …
+- Any HTTP webhook: [ntfy](https://ntfy.sh/), [Gotify](https://gotify.net/), [Home Assistant](https://www.home-assistant.io/), n8n, Google Chat, Mattermost, Rocket.Chat, …
 - [Google Calendar](https://calendar.google.com/) and any [CalDAV](https://en.wikipedia.org/wiki/CalDAV) calendar (Nextcloud, Radicale, Baïkal, Fastmail, iCloud, …): exams only
 
 Credentials stay on the host running the bot.
@@ -280,11 +280,15 @@ headers = { "X-Gotify-Key" = "AbCdEf123" }
 
 [[webhook]]
 url = "http://192.168.1.10:8123/api/webhook/e-dnevnik-secret-id"
+
+[[webhook]]
+url = "https://chat.googleapis.com/v1/spaces/AAAA/messages?key=…&token=…"
+format = "chat"
 ```
 
 Every alert is POSTed to each endpoint, at most 12 requests per minute.
 
-- `format = "json"` (default) sends `{"title", "message", "event", "username", "subject", "descriptions", "fields"}`, with `event` one of `grade`, `exam`, `reading`, `finalgrade`, `nationalexam`, `examdigest`, `portaldrift`, `absence`, `note`. `format = "text"` sends the plain-text alert, as ntfy expects.
+- `format = "json"` (default) sends `{"title", "message", "event", "username", "subject", "descriptions", "fields"}`, with `event` one of `grade`, `exam`, `reading`, `finalgrade`, `nationalexam`, `examdigest`, `portaldrift`, `absence`, `note`. `format = "text"` sends the plain-text alert, as ntfy expects. `format = "chat"` sends that alert as `{"text": "…"}`, the body Google Chat, Mattermost and Rocket.Chat incoming webhooks take.
 - `headers` are sent verbatim.
 - Only `2xx` counts as delivered. `5xx`, `408`, `429` and network errors are retried. Anything else, including a redirect (not followed), queues the alert for the next poll. An unreachable endpoint, or one that answers `5xx` to two alerts in a row, is skipped for the rest of that poll. Other endpoints are unaffected.
 - Plain `http` to a non-loopback host logs a warning at startup. Logs show only the scheme and host.

@@ -72,7 +72,7 @@ type WhatsApp struct {
 type Webhook struct {
 	Headers map[string]string `toml:"headers,omitempty"` // e.g. an Authorization or X-Gotify-Key header
 	URL     string            `toml:"url,omitempty"`
-	Format  string            `toml:"format,omitempty"` // "json" (default) or "text"
+	Format  string            `toml:"format,omitempty"` // "json" (default), "text" or "chat"
 }
 
 // Digest configures the weekly exam summary; on unless enabled = false.

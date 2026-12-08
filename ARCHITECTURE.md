@@ -118,7 +118,7 @@ Each backend is one goroutine draining its own channel: resend the queue, send l
 | Slack | `slack-go/slack` | 20/min | mrkdwn | 3000 chars |
 | Mail | `wneessen/go-mail` | 20/h, 15 per cycle | HTML + plain | 256-char subject |
 | WhatsApp | `go.mau.fi/whatsmeow` | 10/min | Plain | 4096 chars |
-| Webhook | `net/http` | 12/min | JSON or plain | none |
+| Webhook | `net/http` | 12/min | JSON, plain or `{"text"}` | none |
 | Google Calendar | `google.golang.org/api` | 20/min | All-day event | n/a |
 | CalDAV | `net/http` + `ical.go` | 30/min | All-day event | n/a |
 

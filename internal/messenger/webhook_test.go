@@ -65,17 +65,17 @@ func deadURL(*testing.T) string {
 	return "http://127.0.0.1:0/secret-token"
 }
 
-// TestWebhookPostsBothFormats pins the wire contract: JSON carries the
+// TestWebhookPostsAllFormats pins the wire contract: JSON carries the
 // Gotify-readable title/message plus the raw event, text is the plain alert,
-// and configured headers ride along.
-func TestWebhookPostsBothFormats(t *testing.T) {
+// chat is that alert as the lone "text" field, and configured headers ride along.
+func TestWebhookPostsAllFormats(t *testing.T) {
 	t.Parallel()
 
 	type got struct {
 		body, contentType, auth string
 	}
 
-	recv := make(chan got, 2)
+	recv := make(chan got, 3)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -86,6 +86,7 @@ func TestWebhookPostsBothFormats(t *testing.T) {
 	cfg := WebhookConfig{Retries: 1, Hooks: []config.Webhook{
 		{URL: srv.URL + "/json", Headers: map[string]string{"Authorization": "Bearer t0k"}},
 		{URL: srv.URL + "/text", Format: config.WebhookText},
+		{URL: srv.URL + "/chat", Format: config.WebhookChat},
 	}}
 
 	eDB := webhookDB(t)
@@ -94,7 +95,7 @@ func TestWebhookPostsBothFormats(t *testing.T) {
 		t.Fatal("processWebhook reported a cycle-stopping failure")
 	}
 
-	j, txt := <-recv, <-recv
+	j, txt, chat := <-recv, <-recv, <-recv
 
 	var p webhookPayload
 	if err := json.Unmarshal([]byte(j.body), &p); err != nil {
@@ -112,6 +113,16 @@ func TestWebhookPostsBothFormats(t *testing.T) {
 
 	if !strings.HasPrefix(txt.contentType, "text/plain") || !strings.Contains(txt.body, "Ocjena: 5") || txt.auth != "" {
 		t.Errorf("text request: Content-Type %q, Authorization %q, body %q", txt.contentType, txt.auth, txt.body)
+	}
+
+	// Exactly one field: Google Chat answers 400 to any it does not know.
+	var c map[string]string
+	if err := json.Unmarshal([]byte(chat.body), &c); err != nil || len(c) != 1 || c["text"] != txt.body {
+		t.Errorf("chat body %q (%v), want {\"text\": <the text alert>}", chat.body, err)
+	}
+
+	if chat.contentType != "application/json" {
+		t.Errorf("chat request: Content-Type %q, want application/json", chat.contentType)
 	}
 
 	if failed := queue.FetchFailedMsgs(context.Background(), eDB, WebhookQueueName); len(failed) != 0 {

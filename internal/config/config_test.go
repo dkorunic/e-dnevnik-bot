@@ -400,6 +400,7 @@ func TestCheckWebhookConfAccepts(t *testing.T) {
 	cfg := TomlConfig{Webhook: []Webhook{
 		{URL: "https://ntfy.sh/tajna-tema", Format: WebhookText, Headers: map[string]string{"Priority": "high"}},
 		{URL: "http://192.168.1.10:8123/api/webhook/tajni-id"},
+		{URL: "https://chat.googleapis.com/v1/spaces/X/messages?key=k&token=t", Format: WebhookChat},
 	}}
 
 	checkWebhookConf(&cfg)

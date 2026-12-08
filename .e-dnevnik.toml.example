@@ -112,7 +112,9 @@ chatids = [ "chat_id", "chat_id2" ]
 # Webhook blocks
 ##################################################
 # Every alert is POSTed to each endpoint; repeat the block as needed. format is
-# "json" (default) or "text" (what ntfy expects). headers are sent as they are.
+# "json" (default), "text" (what ntfy expects) or "chat" ({"text": ...}, for
+# Google Chat, Mattermost and Rocket.Chat incoming webhooks). headers are sent
+# as they are.
 # Plain http to a non-loopback host logs a warning: alerts contain grades.
 #
 #[[webhook]]
@@ -122,6 +124,10 @@ chatids = [ "chat_id", "chat_id2" ]
 #[[webhook]]
 #url = "https://gotify.example.com/message"
 #headers = { "X-Gotify-Key" = "AbCdEf123" }
+#
+#[[webhook]]
+#url = "https://chat.googleapis.com/v1/spaces/AAAA/messages?key=...&token=..."
+#format = "chat"
 
 # Weekly exam digest block
 ##################################################
