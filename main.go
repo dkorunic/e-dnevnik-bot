@@ -170,7 +170,7 @@ func initTimeZone() error {
 		return err
 	}
 
-	time.Local = loc
+	time.Local = loc //nolint:gosmopolitan // TZ must win over an early time.Now().Zone() in an init (see CLAUDE.md)
 
 	return nil
 }
@@ -185,7 +185,7 @@ func main() {
 	initLog()
 
 	if err := initTimeZone(); err != nil {
-		logger.Warn().Msgf("Ignoring TZ, local time is %v: %v", time.Local, err)
+		logger.Warn().Msgf("Ignoring TZ, local time is %v: %v", time.Local, err) //nolint:gosmopolitan // reports the zone in effect
 	}
 
 	// After initLog: these answer the command line, so they must honour the
