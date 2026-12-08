@@ -362,3 +362,73 @@ func assertTunnelLogged(t *testing.T, openErr error) {
 	cancel()
 	<-done
 }
+
+// A DNS-rebound page reaches the callback under its own name. It must not read
+// "/" (the consent URL carries the state), while the browser's own Host still
+// works.
+// NOTE: not parallel — stubs the package-level browserOpen.
+func TestGetTokenFromWebRejectsForeignHost(t *testing.T) {
+	origBrowser := browserOpen
+	defer func() { browserOpen = origBrowser }()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	get := func(rootURL, host string) (int, string) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rootURL+"/", nil)
+		if err != nil {
+			t.Fatalf("NewRequest: %v", err)
+		}
+
+		if host != "" {
+			req.Host = host
+		}
+
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Errorf("GET %v (Host %q): %v", rootURL, host, err)
+
+			return 0, ""
+		}
+		defer resp.Body.Close()
+
+		var b bytes.Buffer
+		_, _ = b.ReadFrom(resp.Body)
+
+		return resp.StatusCode, b.String()
+	}
+
+	browserDone := make(chan struct{})
+
+	browserOpen = func(rootURL string) error {
+		defer close(browserDone)
+		defer cancel() // end the flow once probed
+
+		port := rootURL[strings.LastIndex(rootURL, ":")+1:]
+
+		for _, host := range []string{"rebind.attacker.example:" + port, "localhost.attacker.example:" + port, "127.0.0.1:1"} {
+			if code, body := get(rootURL, host); code != http.StatusForbidden || strings.Contains(body, "state=") {
+				t.Errorf("Host %q: status %d, leaked state %v; want 403 and no state", host, code, strings.Contains(body, "state="))
+			}
+		}
+
+		for _, host := range []string{"", "localhost:" + port, "LOCALHOST:" + port} {
+			if code, body := get(rootURL, host); code != http.StatusOK || !strings.Contains(body, "state=") {
+				t.Errorf("Host %q: status %d, want 200 with the consent URL", host, code)
+			}
+		}
+
+		return nil
+	}
+
+	cfg := &oauth2.Config{
+		ClientID: "test-client",
+		Endpoint: oauth2.Endpoint{AuthURL: "https://accounts.example.invalid/auth", TokenURL: "https://accounts.example.invalid/token"},
+	}
+
+	if _, err := getTokenFromWeb(ctx, cfg); !errors.Is(err, context.Canceled) {
+		t.Errorf("getTokenFromWeb() = %v, want context.Canceled", err)
+	}
+
+	<-browserDone
+}

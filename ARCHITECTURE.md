@@ -153,7 +153,7 @@ Webhook endpoints are independent, so none of its failures stop the cycle.
 
 - **Portal:** TLS verification is forced with `SecureTLS()`, since surf skips it by default. A cookie jar holds the session; nothing is persisted.
 - **Credentials at rest:** plaintext in the TOML file, tightened to `0600` on load. Both SQLite stores and the OAuth token are `0600`.
-- **Google OAuth:** client credentials are embedded from `internal/messenger/assets/`. New setups use a desktop client with PKCE and a UUID state; older installs stay on the legacy web client, selected by the `client_id` in the token file.
+- **Google OAuth:** client credentials are embedded from `internal/messenger/assets/`. New setups use a desktop client with PKCE and a UUID state, and the callback server refuses any `Host` but its own address or `localhost` (DNS rebinding would otherwise read the state off `/`); older installs stay on the legacy web client, selected by the `client_id` in the token file.
 - **CalDAV:** Basic Auth, `https` except to loopback, redirects refused so credentials cannot be replayed.
 - **Webhook:** `http` allowed with a warning for non-loopback hosts; redirects refused; only scheme and host are logged, because the path often holds the secret.
 - **Data handling:** events are named by user, subject and code at Info and above. Grade content is logged only with `-0`.

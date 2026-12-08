@@ -270,6 +270,7 @@ func getTokenFromWeb(ctx context.Context, config *oauth2.Config) (*oauth2.Token,
 	config.RedirectURL = authURL + CallBackURL
 
 	r := chi.NewRouter()
+	r.Use(loopbackHostOnly(listener.Addr().String()))
 	r.Use(middleware.Recoverer)
 	r.Use(LoggingMiddleware)
 
@@ -577,6 +578,28 @@ func saveToken(tokenPath string, token *oauth2.Token, clientID string) error {
 	}
 
 	return nil
+}
+
+// loopbackHostOnly refuses requests whose Host is not the callback's own
+// address. DNS rebinding points a foreign name at loopback, so a web page could
+// otherwise read "/" — whose consent URL carries the state — and complete the
+// flow with its own account, sending exams to the attacker's calendar.
+// localhost is accepted too, for a browser or SSH tunnel that names it.
+func loopbackHostOnly(addr string) func(http.Handler) http.Handler {
+	_, port, _ := net.SplitHostPort(addr)
+	allowed := []string{addr, net.JoinHostPort("localhost", port)}
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !slices.ContainsFunc(allowed, func(a string) bool { return strings.EqualFold(a, r.Host) }) {
+				http.Error(w, "forbidden host", http.StatusForbidden)
+
+				return
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 // LoggingMiddleware logs one line per request. The path, not the URI: the
