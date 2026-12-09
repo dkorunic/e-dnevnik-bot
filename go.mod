@@ -31,9 +31,9 @@ require (
 	github.com/slack-go/slack v0.36.0
 	github.com/tj/go-spin v1.1.0
 	github.com/wneessen/go-mail v0.8.2
-	go.mau.fi/whatsmeow v0.0.0-20261202155347-f9f3b1a41006
+	go.mau.fi/whatsmeow v0.0.0-20261208180039-2e604102efac
 	go.uber.org/ratelimit v0.3.1
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	golang.org/x/oauth2 v0.38.0
 	google.golang.org/api v0.317.0
 	modernc.org/sqlite v1.64.0
@@ -86,8 +86,8 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect
-	google.golang.org/grpc v1.85.0 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
+	google.golang.org/grpc v1.85.1 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
