@@ -35,7 +35,7 @@ e-Dnevnik bot is a self-hosted service that polls the [CARNet e-Dnevnik](https:/
 | Final grades | End-of-year grades per subject |
 | National exams | Results |
 | Reading lists | Opt-in: `--readinglist` |
-| Absences | Each absent lesson hour, and again when its status changes (pending → excused or unexcused) |
+| Absences | Opt-in: `--absences`. Each absent lesson hour, and again when its status changes (pending → excused or unexcused) |
 | Notes | Class teacher's note, behaviour, disciplinary measures, activities and class teacher details, whenever one changes (the "nothing recorded" placeholders do not alert) |
 
 Alerts go to every enabled backend:
@@ -86,7 +86,7 @@ FLAGS
       --readinglist              send reading list alerts
       --exams BOOL               send exam alerts (default: true)
       --nationalexams BOOL       send national exam alerts (default: true)
-      --absences BOOL            send absence alerts (default: true)
+      --absences                 send absence alerts
       --notes BOOL               send class teacher note, behaviour and activity alerts (default: true)
       --digest BOOL              send weekly exam digest (also needs [digest] enabled) (default: true)
       --driftcheck               check grades against the portal's own averages and warn when the portal changes
@@ -113,7 +113,8 @@ FLAGS
 | `-q` | Daily window in local time, end exclusive; `off` disables it. A poll due inside the window waits for its end. The first poll after startup always runs, to catch a bad password early; inside the window it logs in and scrapes, but its alerts wait for the next poll. One-shot runs and `-t` ignore it. A window leaving less than one interval per day logs a warning and polls once a day. |
 | `-r` | Applies to scraping and delivery. `0` is treated as `1`. |
 | `-t` | Sends a test message through every chat backend using a throwaway database, and exits non-zero if a send fails. Calendars accept only exams, so `-t` does not exercise them. |
-| `--exams=false`, `--nationalexams=false`, `--absences=false`, `--notes=false` | Stops those alerts on every backend, calendars included. Events are still recorded as seen, so re-enabling does not replay them. Exams still appear in the digest. |
+| `--exams=false`, `--nationalexams=false`, `--notes=false` | Stops those alerts on every backend, calendars included. Events are still recorded as seen, so re-enabling does not replay them. Exams still appear in the digest. |
+| `--absences` | Turns absence alerts on; they are off by default. `--absences=true` and `--absences=false` are still accepted. While off, absences are still recorded as seen, so turning them on does not replay the school year. |
 | `--digest=false` | Same as `enabled = false` in `[digest]`. |
 | `--archive` | Keeps every scraped event in its own SQLite file, without duplicates, for your own queries or an LLM. See [Keeping an event archive](#keeping-an-event-archive). Off by default. |
 | `--driftcheck` | Cross-checks each scrape against the portal's own subject averages and table headers, and its absence counts, and reports an absence or notes page it cannot read. A finding on two consecutive scrapes exits non-zero and sends a "🛠️ PROMJENA PORTALA" warning, at most once a week per user. Off by default. |

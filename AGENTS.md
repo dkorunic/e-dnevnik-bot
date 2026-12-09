@@ -52,7 +52,8 @@ Docs: a change to behaviour, flags, config keys, packages or tasks updates `READ
 | `-p <duration>` | Relevance period for grades and exams (default `720h`, `0` = unlimited) |
 | `-q <HH:MM-HH:MM>` / `--quiethours` | Daily local-time window with no polls, daemon mode only (default `23:00-06:00`, `off` disables) |
 | `--readinglist` | Process reading list events |
-| `--exams` / `--nationalexams` / `--absences` / `--notes` / `--digest` | Default true; `=false` suppresses those alerts (suppressed events are still dedup-flagged) |
+| `--absences` | Absence alerts; off by default (still dedup-flagged while off) |
+| `--exams` / `--nationalexams` / `--notes` / `--digest` | Default true; `=false` suppresses those alerts (suppressed events are still dedup-flagged) |
 | `--archive <file>` | Opt-in readable SQLite mirror of every scraped event (`internal/archive`); off when empty |
 | `--driftcheck` | Cross-check scrapes against the portal's own averages; off by default |
 | `-r <uint>` | Retry attempts on error (default: 3) |
