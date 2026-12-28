@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +20,7 @@ import (
 	"github.com/dkorunic/e-dnevnik-bot/internal/messenger"
 	"github.com/dkorunic/e-dnevnik-bot/internal/msgtypes"
 	"github.com/dkorunic/e-dnevnik-bot/internal/queue"
+	"github.com/rs/zerolog"
 )
 
 // msgSendTimeout bounds the wait for msgSend to unwind. The failure this guards
@@ -383,31 +386,77 @@ func TestIsStaleEventUnfilteredCodes(t *testing.T) {
 	}
 }
 
-// TestGithubClient checks both construction paths. The token path must not fail
-// on a syntactically valid token — a broken client here would silently disable
-// the update check for every authenticated user.
-// Not parallel: mutates the GITHUB_TOKEN environment variable.
-func TestGithubClient(t *testing.T) {
-	t.Setenv("GITHUB_TOKEN", "")
+// githubStub answers the release check and records what it was asked.
+type githubStub struct {
+	status int
+	body   string
+	req    *http.Request
+}
 
-	client, err := githubClient()
-	if err != nil {
-		t.Fatalf("githubClient() without token = %v, want nil", err)
+func (g *githubStub) RoundTrip(r *http.Request) (*http.Response, error) {
+	g.req = r
+
+	return &http.Response{
+		StatusCode: g.status, Status: http.StatusText(g.status),
+		Body: io.NopCloser(strings.NewReader(g.body)), Request: r,
+	}, nil
+}
+
+// Not parallel: swaps the build info, the HTTP transport and the global logger,
+// and sets GITHUB_TOKEN.
+func TestVersionCheckAsksGitHub(t *testing.T) {
+	origTag, origDirty, origTransport, origLogger := GitTag, GitDirty, http.DefaultTransport, logger.Logger
+
+	t.Cleanup(func() {
+		GitTag, GitDirty, http.DefaultTransport, logger.Logger = origTag, origDirty, origTransport, origLogger
+	})
+
+	GitTag, GitDirty = "v1.2.3", ""
+
+	tests := []struct {
+		name  string
+		token string
+		stub  githubStub
+		auth  string
+		log   string
+	}{
+		{"newer release", "", githubStub{status: http.StatusOK, body: `{"tag_name":"v1.10.0"}`}, "", "Newer version of e-dnevnik-bot is available: 1.10.0"},
+		{"up to date", "", githubStub{status: http.StatusOK, body: `{"tag_name":"v1.2.3"}`}, "", ""},
+		{"with a token", "ghp_s3cret", githubStub{status: http.StatusOK, body: `{"tag_name":"v1.2.3"}`}, "Bearer ghp_s3cret", ""},
+		{"rate limited", "", githubStub{status: http.StatusForbidden, body: `{"message":"rate limit"}`}, "", "Unable to check for latest release"},
+		{"no tag", "", githubStub{status: http.StatusOK, body: `{}`}, "", "empty TagName"},
 	}
 
-	if client == nil {
-		t.Fatal("githubClient() without token returned nil client")
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("GITHUB_TOKEN", tt.token)
 
-	t.Setenv("GITHUB_TOKEN", "ghp_0123456789abcdefghijklmnopqrstuvwxyz")
+			var buf bytes.Buffer
 
-	client, err = githubClient()
-	if err != nil {
-		t.Fatalf("githubClient() with token = %v, want nil", err)
-	}
+			logger.Logger = zerolog.New(&buf)
+			http.DefaultTransport = &tt.stub
 
-	if client == nil {
-		t.Fatal("githubClient() with token returned nil client")
+			var wg sync.WaitGroup
+
+			versionCheck(t.Context(), &wg)
+			wg.Wait()
+
+			if tt.stub.req == nil {
+				t.Fatal("GitHub was not asked")
+			}
+
+			if got, want := tt.stub.req.URL.String(), "https://api.github.com/repos/dkorunic/e-dnevnik-bot/releases/latest"; got != want {
+				t.Errorf("asked %v, want %v", got, want)
+			}
+
+			if got := tt.stub.req.Header.Get("Authorization"); got != tt.auth {
+				t.Errorf("Authorization = %q, want %q", got, tt.auth)
+			}
+
+			if got := buf.String(); (tt.log == "") != (got == "") || !strings.Contains(got, tt.log) {
+				t.Errorf("logged %q, want %q", got, tt.log)
+			}
+		})
 	}
 }
 

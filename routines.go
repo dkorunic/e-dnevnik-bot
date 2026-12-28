@@ -5,8 +5,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	runtimedebug "runtime/debug"
 	"slices"
@@ -22,15 +25,14 @@ import (
 	"github.com/dkorunic/e-dnevnik-bot/internal/queue"
 	"github.com/dkorunic/e-dnevnik-bot/internal/scrape"
 	"github.com/dkorunic/e-dnevnik-bot/internal/sqlitedb"
-	"github.com/google/go-github/v93/github"
 	"github.com/tj/go-spin"
 )
 
 const (
 	messengerBufLen    = 100                    // per-messenger fan-out channel buffer
 	spinnerRotateDelay = 100 * time.Millisecond // spinner delay
-	githubOrg          = "dkorunic"
-	githubRepo         = "e-dnevnik-bot"
+	githubLatestURL    = "https://api.github.com/repos/dkorunic/e-dnevnik-bot/releases/latest"
+	githubMaxBody      = 1 << 20 // far above any release description
 	// Bounds the release check so a stalled API can't outlive a poll cycle.
 	versionCheckTimeout = 30 * time.Second
 )
@@ -39,6 +41,7 @@ var (
 	ErrScrapingUser = errors.New("error scraping data for User")
 	ErrFanOutPanic  = errors.New("message fan-out panicked")
 	ErrDedupPanic   = errors.New("message dedup panicked")
+	ErrGitHubStatus = errors.New("unexpected GitHub answer")
 	ErrDiscord      = errors.New("Discord messenger issue")  //nolint:staticcheck
 	ErrTelegram     = errors.New("Telegram messenger issue") //nolint:staticcheck
 	ErrSlack        = errors.New("Slack messenger issue")    //nolint:staticcheck
@@ -937,15 +940,8 @@ func versionCheck(ctx context.Context, wgVersion *sync.WaitGroup) {
 		vctx, cancel := context.WithTimeout(ctx, versionCheckTimeout)
 		defer cancel()
 
-		client, err := githubClient()
+		tagName, err := latestReleaseTag(vctx)
 		if err != nil {
-			logger.Error().Msgf("Unable to create GitHub client: %v", err)
-
-			return
-		}
-
-		latestRelease, _, err := client.Repositories.GetLatestRelease(vctx, githubOrg, githubRepo)
-		if err != nil || latestRelease == nil {
 			// Shutdown cancelling mid-request is not an app error.
 			if ctx.Err() == nil {
 				logger.Error().Msgf("Unable to check for latest release of e-dnevnik-bot: %v", err)
@@ -954,13 +950,13 @@ func versionCheck(ctx context.Context, wgVersion *sync.WaitGroup) {
 			return
 		}
 
-		if latestRelease.TagName == "" {
+		if tagName == "" {
 			logger.Error().Msg("Unable to parse latest release of e-dnevnik-bot: empty TagName")
 
 			return
 		}
 
-		latestTag, err := semver.NewVersion(strings.TrimPrefix(latestRelease.TagName, "v"))
+		latestTag, err := semver.NewVersion(strings.TrimPrefix(tagName, "v"))
 		if err != nil || latestTag == nil {
 			logger.Error().Msgf("Unable to parse latest release of e-dnevnik-bot: %v", err)
 
@@ -973,11 +969,33 @@ func versionCheck(ctx context.Context, wgVersion *sync.WaitGroup) {
 	})
 }
 
-// githubClient authenticates via GITHUB_TOKEN when set.
-func githubClient() (*github.Client, error) {
-	if token := os.Getenv("GITHUB_TOKEN"); token != "" {
-		return github.NewClient(github.WithAuthToken(token))
+// latestReleaseTag asks GitHub for the newest release, authenticating with
+// GITHUB_TOKEN when set.
+func latestReleaseTag(ctx context.Context) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, githubLatestURL, nil)
+	if err != nil {
+		return "", err
 	}
 
-	return github.NewClient()
+	if token := os.Getenv("GITHUB_TOKEN"); token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("%w: %v", ErrGitHubStatus, resp.Status)
+	}
+
+	var release struct {
+		TagName string `json:"tag_name"` //nolint:tagliatelle // GitHub's name
+	}
+
+	err = json.NewDecoder(io.LimitReader(resp.Body, githubMaxBody)).Decode(&release)
+
+	return release.TagName, err
 }
