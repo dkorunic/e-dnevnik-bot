@@ -30,7 +30,7 @@ require (
 	github.com/slack-go/slack v0.36.0
 	github.com/tj/go-spin v1.1.0
 	github.com/wneessen/go-mail v0.8.2
-	go.mau.fi/whatsmeow v0.0.0-20261221172530-a05cc9d48b9a
+	go.mau.fi/whatsmeow v0.0.0-20261222190848-64f7de68a738
 	go.uber.org/ratelimit v0.3.1
 	golang.org/x/net v0.65.0
 	golang.org/x/oauth2 v0.38.0
@@ -64,7 +64,7 @@ require (
 	github.com/ncruces/go-strftime v1.2.2 // indirect
 	github.com/pbnjay/memory v0.0.0-20210728143218-7b4eea64cf58 // indirect
 	github.com/pelletier/go-toml/v2 v2.2.4 // indirect
-	github.com/petermattis/goid v0.0.0-20261221114632-1a8edc42c58b // indirect
+	github.com/petermattis/goid v0.0.0-20261227110605-a29de45ea577 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/vektah/gqlparser/v2 v2.5.67 // indirect
