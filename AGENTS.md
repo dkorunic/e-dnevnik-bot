@@ -13,7 +13,7 @@ Load-bearing context lives in **[CLAUDE.md](CLAUDE.md)** (invariants, constraint
 ## Commands
 
 ```bash
-task update        # go get -u + realign modernc.org/libc + go mod tidy (currently breaks the build, see below)
+task update        # go get -u + realign modernc.org/libc + go mod tidy
 task update-major  # list available major-version upgrades
 task update-tools  # install gci, gofumpt, betteralign
 task tools         # install whichever of those is missing

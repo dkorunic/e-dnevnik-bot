@@ -34,6 +34,7 @@ Root package `main`:
 | `seed.go` | Per-user first-run markers |
 | `digest.go` | Weekly exam digest; `userSet` of failed and drifted users per cycle |
 | `drift.go` | Two-scrape confirmation and weekly alert for portal drift |
+| `archive.go` | Writes the cycle's events to the `--archive` file |
 | `quiet.go` | `-q` window, `nextPollDelay`, `pollRuns` |
 | `init.go` | Interactive WhatsApp pairing and Calendar OAuth setup |
 | `db.go`, `log.go` | Database open/close; log setup |
