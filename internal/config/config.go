@@ -26,8 +26,16 @@ import (
 // an accidental 0644 must not leave tokens group- or world-readable.
 func LoadConfig(file string) (TomlConfig, error) {
 	var config TomlConfig
-	if _, err := toml.DecodeFile(file, &config); err != nil {
+
+	md, err := toml.DecodeFile(file, &config)
+	if err != nil {
 		return config, fmt.Errorf("failed to parse config file %s: %w", file, err)
+	}
+
+	// A typo would otherwise leave a setting, or a whole messenger, at its default
+	// in silence.
+	if unknown := md.Undecoded(); len(unknown) > 0 {
+		logger.Warn().Msgf("Configuration: ignoring unknown keys, check for typos: %v", unknown)
 	}
 
 	// Warn and continue: read-only fs, foreign owner.

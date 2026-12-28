@@ -4,11 +4,14 @@
 package config
 
 import (
+	"bytes"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/dkorunic/e-dnevnik-bot/internal/logger"
 	"github.com/dkorunic/e-dnevnik-bot/internal/msgtypes"
+	"github.com/rs/zerolog"
 )
 
 // copyTestConfig copies the checked-in fixture to a temp file so LoadConfig's
@@ -57,6 +60,57 @@ func TestLoadConfig(t *testing.T) {
 	_, err = LoadConfig(tmpfile.Name())
 	if err == nil {
 		t.Fatal("LoadConfig() with invalid config should have failed")
+	}
+}
+
+// A misspelled key used to be ignored in silence: "[digset] enabled = false" left
+// the digest on, and "[[webook]]" sent nothing. The warning names keys only, never
+// their values, which may be credentials.
+// Not parallel: swaps the global logger.
+func TestLoadConfigWarnsAboutUnknownKeys(t *testing.T) {
+	path := copyTestConfig(t)
+
+	load := func() string {
+		var buf bytes.Buffer
+
+		orig := logger.Logger
+		logger.Logger = zerolog.New(&buf).Level(zerolog.WarnLevel)
+
+		defer func() { logger.Logger = orig }()
+
+		if _, err := LoadConfig(path); err != nil {
+			t.Fatalf("LoadConfig() failed: %v", err)
+		}
+
+		return buf.String()
+	}
+
+	if got := load(); got != "" {
+		t.Errorf("a valid config logged %s", got)
+	}
+
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := f.WriteString("\n[digset]\nenabled = false\n\n[[webook]]\nurl = \"https://s3cret.example\"\n"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	got := load()
+	for _, key := range []string{"digset", "webook"} {
+		if !strings.Contains(got, key) {
+			t.Errorf("nothing said about the unknown key %q: %s", key, got)
+		}
+	}
+
+	if strings.Contains(got, "s3cret") {
+		t.Errorf("the warning leaks a value: %s", got)
 	}
 }
 
@@ -229,6 +283,12 @@ func TestValidators(t *testing.T) {
 	// isValidTelegramToken
 	if !isValidTelegramToken("123456789:AABBCCDDEEFFGGHHIIJJKKLLMMNNOOPPQQR") {
 		t.Error("isValidTelegramToken() failed with a valid token")
+	}
+	// Bot IDs are user IDs, which Telegram allows 52 bits for: up to 16 digits.
+	for _, id := range []string{"12345678901", "4503599627370495"} {
+		if !isValidTelegramToken(id + ":AABBCCDDEEFFGGHHIIJJKKLLMMNNOOPPQQR") {
+			t.Errorf("isValidTelegramToken() rejected a token with bot ID %v", id)
+		}
 	}
 	if isValidTelegramToken("invalid-token") {
 		t.Error("isValidTelegramToken() passed with an invalid token")

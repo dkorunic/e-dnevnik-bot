@@ -21,7 +21,7 @@ var (
 	slackTokenRegex     = regexp.MustCompile(`^xox[a-z]-(?:\d+-)+[a-zA-Z0-9]+$`)
 	slackChatIDRegex    = regexp.MustCompile(`^[UWCGD][A-Z0-9]{8,}$|^\d{10}\.\d{6}$`)
 	discordTokenRegex   = regexp.MustCompile(`^[MNO][a-zA-Z\d_-]{23,35}\.[a-zA-Z\d_-]{6}\.[a-zA-Z\d_-]{27,38}$`)
-	telegramTokenRegex  = regexp.MustCompile(`^\d{8,10}:[0-9A-Za-z_-]{34,40}$`)
+	telegramTokenRegex  = regexp.MustCompile(`^\d{8,16}:[0-9A-Za-z_-]{34,40}$`)
 	telegramChatIDRegex = regexp.MustCompile(`^-?\d{5,19}$`)
 )
 

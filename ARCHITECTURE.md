@@ -52,7 +52,7 @@ Root package `main`:
 | `messenger` | The eight backends and their shared send logic (`common.go`) | one SDK per backend, `go.uber.org/ratelimit` |
 | `format` | One renderer, three escapers: plain, Telegram HTML, Slack mrkdwn | none |
 | `oauth` | Google OAuth2 with PKCE: local callback on `:9080` or a free port, token storage | `x/oauth2`, `go-chi/chi/v5`, `google/uuid`, `renameio` |
-| `config` | TOML load, fail-fast validation (`check*Conf`), atomic `0600` writes | `BurntSushi/toml`, `renameio` |
+| `config` | TOML load, fail-fast validation (`check*Conf`), a warning on unknown keys, atomic `0600` writes | `BurntSushi/toml`, `renameio` |
 | `logger` | Global logger | `rs/zerolog` |
 | `version` | Dependency versions from the binary's build info | none |
 

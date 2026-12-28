@@ -157,7 +157,7 @@ The configuration is read once at startup; restart the bot after changing a pass
 
 ## Configuration
 
-TOML, loaded from `.e-dnevnik.toml` or `-f`. Each backend is optional and independent; `[[user]]` and `[[webhook]]` repeat. Invalid configuration aborts startup.
+TOML, loaded from `.e-dnevnik.toml` or `-f`. Each backend is optional and independent; `[[user]]` and `[[webhook]]` repeat. Invalid configuration aborts startup. An unknown key is ignored with a warning in the log, so look there for typos.
 
 #### User configuration
 
