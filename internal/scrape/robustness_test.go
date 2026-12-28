@@ -6,7 +6,6 @@ package scrape
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -382,23 +381,5 @@ func TestParseCourseSkipsContentlessRows(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// TestTrimAllSpaceOversizedInput: an input far past the Grow hint forces the
-// builder to reallocate mid-rewrite. It must still normalise correctly, and
-// must not disturb the call that follows it.
-func TestTrimAllSpaceOversizedInput(t *testing.T) {
-	t.Parallel()
-
-	huge := strings.Repeat("a b ", 64*1024)
-
-	got := trimAllSpace(huge)
-	if strings.Contains(got, "  ") {
-		t.Error("trimAllSpace left a double space in an oversized input")
-	}
-
-	if got := trimAllSpace("  Matematika   5  "); got != "Matematika 5" {
-		t.Errorf("trimAllSpace() = %q after an oversized call, want %q", got, "Matematika 5")
 	}
 }

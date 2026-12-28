@@ -592,7 +592,7 @@ func TestAnnounceIdleWindowSilentOnShutdown(t *testing.T) {
 	var buf bytes.Buffer
 
 	origLogger := logger.Logger
-	logger.Logger = logger.Output(&buf)
+	logger.Logger = logger.Logger.Output(&buf)
 
 	t.Cleanup(func() { logger.Logger = origLogger })
 
@@ -617,7 +617,7 @@ func TestAnnounceIdleWindowReportsRemaining(t *testing.T) {
 	var buf bytes.Buffer
 
 	origLogger := logger.Logger
-	logger.Logger = logger.Output(&buf)
+	logger.Logger = logger.Logger.Output(&buf)
 
 	t.Cleanup(func() { logger.Logger = origLogger })
 
@@ -639,7 +639,7 @@ func TestAnnounceIdleWindowReportsOverdue(t *testing.T) {
 	var buf bytes.Buffer
 
 	origLogger := logger.Logger
-	logger.Logger = logger.Output(&buf)
+	logger.Logger = logger.Logger.Output(&buf)
 
 	t.Cleanup(func() { logger.Logger = origLogger })
 

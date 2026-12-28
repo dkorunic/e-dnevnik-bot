@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -114,7 +113,7 @@ func (a *DB) Upsert(ctx context.Context, events []msgtypes.Message, now time.Tim
 		}
 
 		if _, err = stmt.ExecContext(ctx,
-			eventID(g, subject, fields), g.Username, codeName(g.Code), subject,
+			eventID(g, subject, fields), g.Username, g.Code.String(), subject,
 			nullable(g.Class), eventDate(g.Timestamp), string(pairs), nullable(g.Average), seen, seen,
 		); err != nil {
 			return fmt.Errorf("%w: %w", ErrUpsert, err)
@@ -159,7 +158,7 @@ func eventID(g msgtypes.Message, subject string, fields []string) []byte {
 		date = g.Timestamp.Format(time.DateOnly)
 	}
 
-	for _, s := range append([]string{g.Username, codeName(g.Code), subject, date}, fields...) {
+	for _, s := range append([]string{g.Username, g.Code.String(), subject, date}, fields...) {
 		h.Write([]byte(s))
 		h.Write([]byte{0})
 	}
@@ -180,17 +179,6 @@ func fieldPairs(descriptions, fields []string) [][2]string {
 	}
 
 	return pairs
-}
-
-// codeName is the config-facing name, readable where the ordinal is not.
-func codeName(code msgtypes.EventCode) string {
-	for name, c := range msgtypes.EventCodeNames {
-		if c == code {
-			return name
-		}
-	}
-
-	return strconv.Itoa(int(code))
 }
 
 func eventDate(t time.Time) any {

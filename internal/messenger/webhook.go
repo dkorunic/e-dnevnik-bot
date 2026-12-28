@@ -258,7 +258,7 @@ func webhookBody(f string, g msgtypes.Message) ([]byte, string, error) {
 	b, err := json.Marshal(webhookPayload{
 		Title:        format.PlainSubject(g.Username, g.Subject, g.Code),
 		Message:      format.PlainBody(g.Descriptions, g.Fields),
-		Event:        eventName(g.Code),
+		Event:        g.Code.String(),
 		Username:     g.Username,
 		Subject:      g.Subject,
 		Descriptions: g.Descriptions,
@@ -266,15 +266,4 @@ func webhookBody(f string, g msgtypes.Message) ([]byte, string, error) {
 	})
 
 	return b, "application/json", err
-}
-
-// eventName is code's config-facing name (msgtypes.EventCodeNames).
-func eventName(code msgtypes.EventCode) string {
-	for name, c := range msgtypes.EventCodeNames {
-		if c == code {
-			return name
-		}
-	}
-
-	return ""
 }

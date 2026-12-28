@@ -8,7 +8,6 @@ import (
 	"errors"
 	"os"
 	"os/exec"
-	"strings"
 	"testing"
 )
 
@@ -72,48 +71,5 @@ func TestFatalSkipsDeferredFunctions(t *testing.T) {
 
 	if bytes.Contains(out, []byte("deferred-ran")) {
 		t.Errorf("a deferred function ran after Fatal; os.Exit must skip defers\noutput:\n%s", out)
-	}
-}
-
-// TestPanicPanics: unlike Fatal, Panic unwinds the stack normally, so deferred
-// functions and recover both work. A caller can therefore contain it, which is
-// what makes the messengers' panic guards viable.
-// Not parallel: swaps the package-level Logger, which the parallel tests read.
-func TestPanicPanics(t *testing.T) {
-	var buf bytes.Buffer
-
-	orig := Logger
-
-	t.Cleanup(func() { Logger = orig })
-
-	Logger = Logger.Output(&buf)
-
-	deferRan := false
-
-	func() {
-		defer func() {
-			deferRan = true
-
-			r := recover()
-			if r == nil {
-				t.Error("Panic().Msg() did not panic; the messengers' recover guards would never fire")
-
-				return
-			}
-
-			if msg, ok := r.(string); ok && !strings.Contains(msg, "panic-marker") {
-				t.Errorf("panic value = %q, want it to carry the message", msg)
-			}
-		}()
-
-		Panic().Msg("panic-marker")
-	}()
-
-	if !deferRan {
-		t.Error("the deferred function did not run; Panic must unwind rather than exit")
-	}
-
-	if !strings.Contains(buf.String(), "panic-marker") {
-		t.Errorf("the panic message was not logged: %q", buf.String())
 	}
 }

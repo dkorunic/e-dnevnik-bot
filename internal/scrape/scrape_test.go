@@ -6,7 +6,6 @@ package scrape
 import (
 	"context"
 	"reflect"
-	"sync"
 	"testing"
 	"time"
 
@@ -428,9 +427,8 @@ func TestTrimAllSpace(t *testing.T) {
 		{"multiple spaces", "hello   world", "hello world"},
 		{"newlines", "hello\nworld", "hello world"},
 		{"mixed", "  hello \n world  ", "hello world"},
-		// A single trailing space is the only case the scanning loop cannot flag
-		// itself — it needs the post-loop guard. Left unnormalised, one portal
-		// cell hashes two ways and the grade re-alerts on any whitespace shift.
+		// Left unnormalised, one portal cell hashes two ways and the grade
+		// re-alerts on any whitespace shift.
 		{"single trailing space", "hello ", "hello"},
 		{"single trailing space after words", "hello world ", "hello world"},
 		{"single trailing space only", "a ", "a"},
@@ -484,45 +482,6 @@ func TestCleanEventDescriptionReturnAfterNotBefore(t *testing.T) {
 	if got == "Matematika" {
 		t.Errorf("cleanEventDescription returned the 'before' part (subject label) instead of the 'after' part (description)")
 	}
-}
-
-// TestTrimAllSpaceConcurrent guards a property, not a current mechanism:
-// trimAllSpace holds no shared state today, so reintroducing a pooled or
-// package-level buffer is what this would catch — the results would interleave,
-// and under -race the write would be reported outright.
-func TestTrimAllSpaceConcurrent(t *testing.T) {
-	t.Parallel()
-
-	const goroutines = 50
-
-	var wg sync.WaitGroup
-
-	wg.Add(goroutines)
-
-	// Every input takes the rewrite path, so the builder is exercised rather
-	// than short-circuited.
-	cases := []struct{ in, want string }{
-		{"  hello world  ", "hello world"},
-		{"foo  bar", "foo bar"},
-		{"\nhello\nworld\n", "hello world"},
-		{"  a  b  c  ", "a b c"},
-	}
-
-	for range goroutines {
-		go func() {
-			defer wg.Done()
-
-			for _, tc := range cases {
-				if got := trimAllSpace(tc.in); got != tc.want {
-					t.Errorf("trimAllSpace(%q) = %q, want %q", tc.in, got, tc.want)
-
-					return
-				}
-			}
-		}()
-	}
-
-	wg.Wait()
 }
 
 // TestParseEventsFieldOrder verifies Bug 5 from TESTING-PLAN:

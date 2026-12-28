@@ -758,7 +758,7 @@ func TestIsStaleEventBlankDateIsNotAnError(t *testing.T) {
 	var buf bytes.Buffer
 
 	orig := logger.Logger
-	logger.Logger = logger.Output(&buf)
+	logger.Logger = logger.Logger.Output(&buf)
 
 	t.Cleanup(func() { logger.Logger = orig })
 

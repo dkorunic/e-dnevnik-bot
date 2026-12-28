@@ -3,7 +3,10 @@
 
 package msgtypes
 
-import "time"
+import (
+	"strconv"
+	"time"
+)
 
 // EventCode identifies an event's kind.
 type EventCode int
@@ -33,6 +36,18 @@ var EventCodeNames = map[string]EventCode{
 	"portaldrift":  PortalDrift,
 	"absence":      Absence,
 	"note":         Note,
+}
+
+// String returns the config-facing name, or the number of an unknown code. The
+// archive hashes it into its row identity, so renaming one duplicates its rows.
+func (c EventCode) String() string {
+	for name, code := range EventCodeNames {
+		if code == c {
+			return name
+		}
+	}
+
+	return strconv.Itoa(int(c))
 }
 
 // Message is the pipeline's canonical event.

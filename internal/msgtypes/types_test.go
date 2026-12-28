@@ -85,3 +85,19 @@ func TestMessageSliceFieldsAreIndependent(t *testing.T) {
 		t.Errorf("appending to a copy mutated the original: %v", base.SkipRecipients)
 	}
 }
+
+// The archive hashes these names into its row identity and webhooks send them, so
+// they must be the config's names, not the Go ones.
+func TestEventCodeString(t *testing.T) {
+	t.Parallel()
+
+	for name, code := range msgtypes.EventCodeNames {
+		if got := code.String(); got != name {
+			t.Errorf("EventCode(%d).String() = %q, want %q", int(code), got, name)
+		}
+	}
+
+	if got := msgtypes.EventCode(99).String(); got != "99" {
+		t.Errorf("unknown code: String() = %q, want its number", got)
+	}
+}

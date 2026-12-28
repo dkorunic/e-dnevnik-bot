@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/andybalholm/cascadia"
@@ -584,62 +583,5 @@ func cellValues(row *goquery.Selection) ([]string, bool) {
 // trimAllSpace collapses every run of whitespace to a single space and trims
 // the ends.
 func trimAllSpace(s string) string {
-	needsMod := false
-	inSpace := false
-	firstNonSpace := false
-
-	for _, r := range s {
-		if unicode.IsSpace(r) {
-			if !firstNonSpace {
-				needsMod = true
-
-				break
-			}
-
-			if inSpace || r != ' ' {
-				needsMod = true
-
-				break
-			}
-
-			inSpace = true
-		} else {
-			firstNonSpace = true
-			inSpace = false
-		}
-	}
-
-	if !needsMod && inSpace {
-		needsMod = true
-	}
-
-	if !needsMod {
-		return s
-	}
-
-	// Local, never pooled: String() aliases this buffer, and the result becomes
-	// part of Message.Fields — the dedup identity.
-	var b strings.Builder
-
-	b.Grow(len(s))
-
-	inSpace = false
-
-	for _, r := range s {
-		if unicode.IsSpace(r) {
-			if b.Len() > 0 {
-				inSpace = true
-			}
-		} else {
-			if inSpace {
-				b.WriteByte(' ')
-
-				inSpace = false
-			}
-
-			b.WriteRune(r)
-		}
-	}
-
-	return b.String()
+	return strings.Join(strings.Fields(s), " ")
 }
