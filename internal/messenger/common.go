@@ -22,6 +22,8 @@ import (
 	"github.com/dkorunic/e-dnevnik-bot/internal/msgtypes"
 	"github.com/dkorunic/e-dnevnik-bot/internal/queue"
 	"github.com/dkorunic/e-dnevnik-bot/internal/sqlitedb"
+	"github.com/go-telegram/bot"
+	"github.com/slack-go/slack"
 	"go.mau.fi/whatsmeow"
 	"go.uber.org/ratelimit"
 )
@@ -207,9 +209,33 @@ func isUnreachable(err error) bool {
 	return ok && oe.Op == "dial"
 }
 
-// stopsCycle reports a failure that would repeat for every remaining message.
+// maxRateLimitWait is the longest wait a 429 may ask for and still be sat out.
+// The poll cycle waits for every messenger, so past it the messages go to the
+// queue instead.
+const maxRateLimitWait = time.Minute
+
+// rateLimitWait returns how long a Telegram or Slack 429 asks to stay away, zero
+// for any other error. Discord's are classified by markDiscordPermanent.
+func rateLimitWait(err error) time.Duration {
+	if e, ok := errors.AsType[*bot.TooManyRequestsError](err); ok {
+		return time.Duration(e.RetryAfter) * time.Second
+	}
+
+	if e, ok := errors.AsType[*slack.RateLimitedError](err); ok {
+		return e.RetryAfter
+	}
+
+	return 0
+}
+
+// retryDelay is retry-go's default backoff on top of the wait a 429 asks for.
+var retryDelay = retry.CombineDelay(retry.BackOffDelay, retry.RandomDelay,
+	func(_ uint, err error, _ retry.DelayContext) time.Duration { return rateLimitWait(err) })
+
+// stopsCycle reports a failure that would repeat for every remaining message, a
+// rate limit that outlasted its retries included.
 func stopsCycle(err error) bool {
-	return isConfigSendErr(err) || isUnreachable(err)
+	return isConfigSendErr(err) || isUnreachable(err) || rateLimitWait(lastAttempt(err)) > 0
 }
 
 // isPermanentSendErr reports whether a markNamePermanent helper classified err

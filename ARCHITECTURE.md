@@ -130,6 +130,7 @@ Send failures fall into these classes:
 | Permanent | blocked bot, deleted chat, number not on WhatsApp | Dropped for that recipient |
 | Config | bad token or login | Retries stop, queued, rest of the cycle queued unsent |
 | Unreachable | connection refused | Retries spent once, then rest of the cycle queued unsent |
+| Rate limited | Telegram or Slack 429 | The wait it asks for is sat out up to a minute; past that, or past the retries, rest of the cycle queued unsent |
 | Unknown reach | unlisted Slack code, ambiguous mail 5xx | That recipient queued, loop continues |
 
 Webhook endpoints are independent, so none of its failures stop the cycle.

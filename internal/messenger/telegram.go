@@ -115,7 +115,8 @@ func Telegram(ctx context.Context, eDB *sqlitedb.Edb, ch <-chan msgtypes.Message
 
 // markTelegramPermanent stops retry-go on Forbidden, BadRequest, Conflict and
 // MigrateError — a migrated chat's old ID is dead.
-// TooManyRequests and network errors stay transient.
+// TooManyRequests and network errors stay transient, unless the former asks for
+// more than maxRateLimitWait: that ends the retries and leaves it to the queue.
 //
 // Unauthorized and NotFound are config errors: the token is bad for every
 // chat, so the retry loop stops but the alert is queued, not dropped, until the
@@ -123,6 +124,10 @@ func Telegram(ctx context.Context, eDB *sqlitedb.Edb, ch <-chan msgtypes.Message
 func markTelegramPermanent(err error) error {
 	if err == nil {
 		return nil
+	}
+
+	if rateLimitWait(err) > maxRateLimitWait {
+		return retry.Unrecoverable(err)
 	}
 
 	// errors.As survives wrapping by future library versions.
@@ -275,6 +280,7 @@ func sendTelegramMsg(ctx context.Context, msg *bot.SendMessageParams, retries ui
 		retry.Attempts(retries),
 		retry.Context(ctx),
 		retry.Delay(TelegramMinDelay),
+		retry.DelayType(retryDelay),
 	).Do(
 		func() error {
 			_, err := telegramCli.SendMessage(ctx, msg)

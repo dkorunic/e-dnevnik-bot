@@ -134,7 +134,8 @@ var slackAuthErrors = []string{
 }
 
 // markSlackPermanent classifies an error by how far it reaches:
-//   - transient (network, 5xx, slackTransientErrors): retried;
+//   - transient (network, 5xx, 429, slackTransientErrors): retried, unless a 429
+//     asks for more than maxRateLimitWait, which leaves it to the queue;
 //   - one channel (slackChannelErrors): poison-dropped;
 //   - every channel (slackAuthErrors, HTTP 401/403): a config error, queued, stops
 //     the cycle;
@@ -148,6 +149,10 @@ var slackAuthErrors = []string{
 func markSlackPermanent(err error) error {
 	if err == nil {
 		return nil
+	}
+
+	if rateLimitWait(err) > maxRateLimitWait {
+		return retry.Unrecoverable(err)
 	}
 
 	if sce, ok := errors.AsType[slack.StatusCodeError](err); ok {
@@ -210,6 +215,7 @@ func processSlack(ctx context.Context, eDB *sqlitedb.Edb, g msgtypes.Message, ch
 			retry.Attempts(retries),
 			retry.Context(ctx),
 			retry.Delay(SlackMinDelay),
+			retry.DelayType(retryDelay),
 		).Do(
 			func() error {
 				_, _, err := slackCli.PostMessageContext(ctx,
