@@ -30,7 +30,7 @@ Pre-commit: `task fmt` must pass. The three external formatters (gci, gofumpt, b
 
 Single test: `go test -run TestName ./path/to/package/`
 
-`go.mod` excludes `github.com/enetx/utls` v1.8.1, a stale tag that semver ranks above the live v1.0.x line; without it `task update` fails. Before releasing a surf bump, check `GOOS=linux GOARCH=arm GOARM=7 go build .` (armv6/armv7 releases).
+`go.mod` excludes `github.com/enetx/utls` v1.8.1, a stale tag that semver ranks above the live v1.0.x line; without it `task update` fails. CI (`test.yml`) runs vet, the race tests, a 32-bit ARM build (armv6/armv7 releases) and govulncheck.
 
 Docs: a change to behaviour, flags, config keys, packages or tasks updates `README.md`, `CLAUDE.md`, `AGENTS.md`, `ARCHITECTURE.md` and `.e-dnevnik.toml.example` in the same commit.
 

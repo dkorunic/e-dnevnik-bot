@@ -23,3 +23,28 @@ jobs:
 
       - name: Test
         run: go test -race ./...
+
+      # The released armv6 and armv7 binaries are the only 32-bit ones, so nothing
+      # else notices code that needs a 64-bit int.
+      - name: Build for 32-bit ARM
+        run: go build -o /dev/null .
+        env:
+          CGO_ENABLED: 0
+          GOOS: linux
+          GOARCH: arm
+          GOARM: 7
+
+  vulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+
+      # Latest on purpose: an older govulncheck cannot read a newer Go's packages.
+      - name: Check for known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
