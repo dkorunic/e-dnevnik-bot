@@ -232,9 +232,9 @@ func WhatsApp(ctx context.Context, eDB *sqlitedb.Edb, ch <-chan msgtypes.Message
 }
 
 // markWhatsAppPermanent stops retry-go on the "impossible request" sentinels:
-// nil client, not logged in, malformed JID, broadcast-list target, unknown
-// server. Session, websocket and timeout errors stay transient, whatsmeow
-// reconnecting between attempts.
+// nil client, not logged in, malformed JID, a number with no WhatsApp account,
+// broadcast-list target, unknown server. Session, websocket and timeout errors
+// stay transient, whatsmeow reconnecting between attempts.
 func markWhatsAppPermanent(err error) error {
 	if err == nil {
 		return nil
@@ -247,6 +247,7 @@ func markWhatsAppPermanent(err error) error {
 	}
 
 	if errors.Is(err, whatsmeow.ErrRecipientADJID) ||
+		errors.Is(err, whatsmeow.ErrRecipientNotOnWhatsApp) ||
 		errors.Is(err, whatsmeow.ErrBroadcastListUnsupported) ||
 		errors.Is(err, whatsmeow.ErrUnknownServer) {
 		// Inner sentinel survives retry.Do's marker stripping.
@@ -273,8 +274,9 @@ func processWhatsApp(ctx context.Context, cli whatsAppSender, eDB *sqlitedb.Edb,
 			continue
 		}
 
-		// Before takeCtx: an invalid JID must not spend rate budget.
-		target, err := types.ParseJID(u)
+		// Before takeCtx: an invalid JID must not spend rate budget. The config may
+		// have a plus, a JID never does.
+		target, err := types.ParseJID(strings.TrimPrefix(u, "+"))
 		if err != nil {
 			// Never becomes valid: log loudly and drop.
 			logger.Error().Msgf("%v: permanently dropping recipient %q: %v", ErrWhatsAppInvalidJID, u, err)
@@ -291,20 +293,26 @@ func processWhatsApp(ctx context.Context, cli whatsAppSender, eDB *sqlitedb.Edb,
 			break
 		}
 
+		// A send whose acknowledgement got lost may have arrived. The retry repeats
+		// its ID, so that it is the same message and not a second one.
+		var extra whatsmeow.SendRequestExtra
+
 		err = retry.New(
 			retry.Attempts(retries),
 			retry.Context(ctx),
 			retry.Delay(WhatsAppMinDelay),
 		).Do(
 			func() error {
-				_, err := cli.SendMessage(ctx, target, &m)
+				resp, err := cli.SendMessage(ctx, target, &m, extra)
+				extra.ID = resp.ID
 
 				return markWhatsAppPermanent(err)
 			},
 		)
 		if err != nil {
 			if isPermanentSendErr(err) {
-				// Broadcast unsupported or unknown server: drop, don't requeue.
+				// Not on WhatsApp, broadcast unsupported or unknown server: drop,
+				// don't requeue.
 				logger.Error().Msgf("%v: permanently dropping recipient %q: %v", ErrWhatsAppSendingMessage, u, err)
 
 				run.poison(u)

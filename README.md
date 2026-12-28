@@ -228,13 +228,13 @@ examdigest = "Tjedni pregled ispita"
 ```toml
 [whatsapp]
 phonenumber = "+385XXYYYYYYY"
-userids = [ "+385XXYYYYYYY@s.whatsapp.net", "XXXYYYYYYY-ZZZZZZZZZZ@s.whatsapp.net" ]
+userids = [ "385XXYYYYYYY@s.whatsapp.net", "XXXXXXXXXXXXXXXXXX@g.us" ]
 groups = [ "group1", "group2" ]
 ```
 
 1. With `phonenumber` set, the first run pairs by PIN; without it, by a QR code in an interactive terminal.
 2. Keep the WhatsApp mobile app open until the initial sync ends (15–20 minutes). While it runs, the first Ctrl+C or SIGTERM is deferred for at most about 27 minutes; a second one exits and may leave the sync incomplete.
-3. `userids` takes personal and group JIDs. `groups` takes group names, resolved at startup. If the configuration is writable, each resolved JID moves to `userids`. An unmatched name is logged, retried every poll, reported as a failed run, and has its alerts queued. Prefer `userids`.
+3. `userids` takes personal JIDs (the number with its country code, then `@s.whatsapp.net`) and group JIDs (ending in `@g.us`). A leading `+` is ignored. Alerts for a number without a WhatsApp account are dropped and logged. `groups` takes group names, resolved at startup. If the configuration is writable, each resolved JID moves to `userids`. An unmatched name is logged, retried every poll, reported as a failed run, and has its alerts queued. Prefer `userids`.
 
 #### Google Calendar configuration
 

@@ -8,7 +8,9 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/dkorunic/e-dnevnik-bot/internal/msgtypes"
@@ -25,16 +27,30 @@ import (
 // path can be driven through outcomes a real client cannot reach without a
 // paired device.
 type stubWhatsAppSender struct {
-	errs map[string]error
-	sent []string
+	errs     map[string]error
+	sent     []string
+	ids      []types.MessageID
+	lostAcks int // how many first sends time out waiting for the server's reply
 }
 
 func (s *stubWhatsAppSender) SendMessage(_ context.Context, to types.JID, _ *waE2E.Message,
-	_ ...whatsmeow.SendRequestExtra,
+	extra ...whatsmeow.SendRequestExtra,
 ) (whatsmeow.SendResponse, error) {
 	s.sent = append(s.sent, to.String())
 
-	return whatsmeow.SendResponse{}, s.errs[to.String()]
+	// Like the library: an ID of its own unless given one, reported on failure too.
+	id := "generated-" + strconv.Itoa(len(s.sent))
+	if len(extra) > 0 && extra[0].ID != "" {
+		id = extra[0].ID
+	}
+
+	s.ids = append(s.ids, id)
+
+	if len(s.sent) <= s.lostAcks {
+		return whatsmeow.SendResponse{ID: id}, whatsmeow.ErrMessageTimedOut
+	}
+
+	return whatsmeow.SendResponse{ID: id}, s.errs[to.String()]
 }
 
 // stubGroupLister returns a fixed set of joined groups.
@@ -443,4 +459,54 @@ func TestWhatsAppWaitsForLoginOutsideTheClientLock(t *testing.T) {
 	if calls != 1 {
 		t.Errorf("waited %d times on a paired device, want 1", calls)
 	}
+}
+
+// The config's "+385…", long the documented form, loses its plus for the lookup:
+// a JID never has one. Bookkeeping keeps the config's spelling, because queued
+// messages list recipients that way.
+func TestWhatsAppStripsPlusFromNumbers(t *testing.T) {
+	t.Parallel()
+
+	const (
+		configured = "+385911234567@s.whatsapp.net"
+		flaky      = "385910000000@s.whatsapp.net"
+	)
+
+	eDB, err := sqlitedb.New(t.Context(), filepath.Join(t.TempDir(), "wa-plus.db.sqlite"))
+	if err != nil {
+		t.Fatalf("sqlitedb.New() failed: %v", err)
+	}
+
+	defer eDB.Close() //nolint:errcheck
+
+	cli := &stubWhatsAppSender{errs: map[string]error{flaky: errors.New("websocket: close 1006")}}
+
+	processWhatsApp(t.Context(), cli, eDB, msgtypes.Message{Username: "u", Subject: "s"},
+		[]string{configured, flaky}, false, ratelimit.NewUnlimited(), 1)
+
+	if want := []string{"385911234567@s.whatsapp.net", flaky}; !slices.Equal(cli.sent, want) {
+		t.Errorf("sent to %v, want %v", cli.sent, want)
+	}
+
+	got := queue.FetchFailedMsgs(t.Context(), eDB, WhatsAppQueueName)
+	if len(got) != 1 || !slices.Equal(got[0].Msg.SkipRecipients, []string{configured}) {
+		t.Errorf("requeued %+v, want one message skipping %q; otherwise it is sent there twice", got, configured)
+	}
+}
+
+// A send whose acknowledgement got lost may well have arrived. Its retry must
+// repeat the message ID, so that it is the same message and not a second one.
+func TestWhatsAppRetryRepeatsMessageID(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		cli := &stubWhatsAppSender{lostAcks: 1}
+
+		processWhatsApp(t.Context(), cli, nil, msgtypes.Message{Username: "u", Subject: "s"},
+			[]string{"385911234567@s.whatsapp.net", "385910000000@s.whatsapp.net"}, false, ratelimit.NewUnlimited(), 3)
+
+		if len(cli.ids) != 3 || cli.ids[0] != cli.ids[1] || cli.ids[2] == cli.ids[0] {
+			t.Errorf("message IDs = %v, want the retry to repeat the first and the next recipient to get its own", cli.ids)
+		}
+	})
 }

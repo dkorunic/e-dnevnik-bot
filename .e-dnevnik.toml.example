@@ -96,9 +96,9 @@ chatids = [ "chat_id", "chat_id2" ]
 # the sync, .e-dnevnik.wa.sqlite can be copied to the final location. Phone number
 # should be in international format with + and country code.
 #
-# Userids are either in the format of +XXXYYYYYYY@s.whatsapp.net (phone number
-# in international format) or in the format of
-# XXXYYYYYYY-ZZZZZZZZZZ@s.whatsapp.net (Group ID).  Groups are actually group
+# Userids are either in the format of XXXYYYYYYY@s.whatsapp.net (phone number
+# in international format, a leading + is ignored) or in the format of
+# XXXXXXXXXXXXXXXXXX@g.us (Group ID).  Groups are actually group
 # names and will be appended to userids discovery process finds group ID. More
 # efficient way is to directly use group ID (run bot in debug mode) and append
 # to userids instead. If bot has permissions to write to configuration file, it
@@ -106,7 +106,7 @@ chatids = [ "chat_id", "chat_id2" ]
 #
 #[whatsapp]
 #phonenumber = "+385XXYYYYYYY"
-#userids = [ "+385XXYYYYYYY@s.whatsapp.net", "XXXYYYYYYY-ZZZZZZZZZZ@s.whatsapp.net" ]
+#userids = [ "385XXYYYYYYY@s.whatsapp.net", "XXXXXXXXXXXXXXXXXX@g.us" ]
 #groups = [ "group1", "group2" ]
 
 # Webhook blocks

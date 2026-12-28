@@ -248,6 +248,13 @@ func TestMarkPermanentClassification(t *testing.T) {
 			permanent: true,
 		},
 		{
+			// The library asked the server, which knows no such account.
+			name:      "whatsapp unregistered number is permanent",
+			mark:      markWhatsAppPermanent,
+			err:       fmt.Errorf("%w: no LID found", whatsmeow.ErrRecipientNotOnWhatsApp),
+			permanent: true,
+		},
+		{
 			name:      "whatsapp network failure is transient",
 			mark:      markWhatsAppPermanent,
 			err:       errors.New("websocket: close 1006"),

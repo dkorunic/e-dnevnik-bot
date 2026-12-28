@@ -127,7 +127,7 @@ Send failures fall into these classes:
 | Class | Example | Handling |
 |---|---|---|
 | Transient | timeout, 429, 5xx | Retried, then queued |
-| Permanent | blocked bot, deleted chat | Dropped for that recipient |
+| Permanent | blocked bot, deleted chat, number not on WhatsApp | Dropped for that recipient |
 | Config | bad token or login | Retries stop, queued, rest of the cycle queued unsent |
 | Unreachable | connection refused | Retries spent once, then rest of the cycle queued unsent |
 | Unknown reach | unlisted Slack code, ambiguous mail 5xx | That recipient queued, loop continues |
