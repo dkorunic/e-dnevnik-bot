@@ -54,9 +54,10 @@ func New(ctx context.Context, filePath string) (*Edb, error) {
 		return nil, fmt.Errorf("%w: %w", ErrSqliteOpen, err)
 	}
 
-	// WAL gives concurrent readers one writer; busy_timeout covers contention.
-	db.SetMaxOpenConns(4)
-	db.SetMaxIdleConns(4)
+	// SQLite takes one writer at a time. With one connection the rest queue in the
+	// pool, in order and until ctx ends; with more they sleep in busy_timeout,
+	// where a write can starve and shutdown cannot reach it (see writeConn).
+	db.SetMaxOpenConns(1)
 
 	query := `
 	CREATE TABLE IF NOT EXISTS kv (
@@ -119,8 +120,8 @@ func (db *Edb) CheckAndFlagTTL(ctx context.Context, bucket, subBucket string, ta
 // row func returns, in the same transaction: dedup never re-fires a flagged
 // event, so a flag that commits alone is an alert a hard kill can lose. row runs
 // only for an event not seen before and may return a nil key to store nothing; an
-// error leaves the event unflagged. It holds the write lock, so it must not touch
-// the database.
+// error leaves the event unflagged. It holds the only connection, so it must not
+// touch the database.
 //
 // A live alias counts as seen, like a legacy hit, and is probed only on a miss.
 func (db *Edb) CheckAndFlagOutbox(ctx context.Context, bucket, subBucket string, target []string, row func() ([]byte, []byte, error), aliases ...Alias) (bool, error) {
@@ -128,7 +129,7 @@ func (db *Edb) CheckAndFlagOutbox(ctx context.Context, bucket, subBucket string,
 
 	now := time.Now()
 
-	conn, err := db.db.Conn(ctx)
+	conn, ctx, err := db.writeConn(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -140,10 +141,9 @@ func (db *Edb) CheckAndFlagOutbox(ctx context.Context, bucket, subBucket string,
 
 	committed := false
 
-	defer func() { //nolint:contextcheck // detaching is the point, see below
+	defer func() {
 		if !committed {
-			// Fresh ctx: rollback must run even once the caller's is cancelled.
-			_, _ = conn.ExecContext(context.Background(), "ROLLBACK")
+			_, _ = conn.ExecContext(ctx, "ROLLBACK")
 		}
 	}()
 
@@ -239,9 +239,10 @@ func (db *Edb) Existing() bool {
 // FetchAndStore atomically applies f to key's value, an empty result deleting
 // the row. BEGIN IMMEDIATE on a dedicated conn: BeginTx's BEGIN DEFERRED would
 // leave the SELECT racing other writers, and concurrent callers could lose each
-// other's updates. Queue rows carry no TTL.
+// other's updates. Queue rows carry no TTL. f holds the only connection, so it
+// must not touch the database.
 func (db *Edb) FetchAndStore(ctx context.Context, key []byte, f func(old []byte) ([]byte, error)) error {
-	conn, err := db.db.Conn(ctx)
+	conn, ctx, err := db.writeConn(ctx)
 	if err != nil {
 		return err
 	}
@@ -253,10 +254,9 @@ func (db *Edb) FetchAndStore(ctx context.Context, key []byte, f func(old []byte)
 
 	committed := false
 
-	defer func() { //nolint:contextcheck // detaching is the point, see below
+	defer func() {
 		if !committed {
-			// Fresh ctx: rollback must run even once the caller's is cancelled.
-			_, _ = conn.ExecContext(context.Background(), "ROLLBACK")
+			_, _ = conn.ExecContext(ctx, "ROLLBACK")
 		}
 	}()
 
@@ -320,17 +320,12 @@ func (db *Edb) FetchAndStore(ctx context.Context, key []byte, f func(old []byte)
 // Put writes a row with no TTL, replacing any existing one. Queue rows use this:
 // their ageing is MaxQueueAge's job at fetch time, not the TTL sweep's.
 func (db *Edb) Put(ctx context.Context, key, value []byte) error {
-	_, err := db.db.ExecContext(ctx,
-		"INSERT OR REPLACE INTO kv (key, value, expires_at) VALUES (?, ?, NULL)", key, value)
-
-	return err
+	return db.exec(ctx, "INSERT OR REPLACE INTO kv (key, value, expires_at) VALUES (?, ?, NULL)", key, value)
 }
 
 // Delete removes a key; an absent one is a no-op, not an error.
 func (db *Edb) Delete(ctx context.Context, key []byte) error {
-	_, err := db.db.ExecContext(ctx, "DELETE FROM kv WHERE key = ?", key)
-
-	return err
+	return db.exec(ctx, "DELETE FROM kv WHERE key = ?", key)
 }
 
 // KV is a single key/value row returned by ScanPrefix.
@@ -421,7 +416,7 @@ const cleanupBatchSize = 10000
 // SQLITE_ENABLE_UPDATE_DELETE_LIMIT, so `DELETE ... LIMIT` will not parse; the
 // subquery form bounds the batch the same way.
 func (db *Edb) cleanup(ctx context.Context) {
-	_, err := db.db.ExecContext(ctx,
+	err := db.exec(ctx,
 		`DELETE FROM kv WHERE key IN (
 			SELECT key FROM kv
 			WHERE expires_at IS NOT NULL AND expires_at < ?
@@ -431,4 +426,31 @@ func (db *Edb) cleanup(ctx context.Context) {
 	if err != nil {
 		logger.Error().Msgf("Failed to cleanup expired keys: %v", err)
 	}
+}
+
+// exec runs a single write statement.
+func (db *Edb) exec(ctx context.Context, query string, args ...any) error {
+	conn, ctx, err := db.writeConn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	_, err = conn.ExecContext(ctx, query, args...)
+
+	return err
+}
+
+// writeConn returns a connection and the context to write on it with, which no
+// longer ends with ctx; only the wait for the connection does.
+//
+// The driver answers a context that ends during a statement with its error even
+// when the statement completed. A commit that shutdown caught that way read as
+// failed: dedup took the event for unflagged and dropped it, and no later cycle
+// alerts a flagged event. An error from a write has to mean nothing changed.
+// busy_timeout bounds what ctx no longer does.
+func (db *Edb) writeConn(ctx context.Context) (*sql.Conn, context.Context, error) {
+	conn, err := db.db.Conn(ctx)
+
+	return conn, context.WithoutCancel(ctx), err
 }

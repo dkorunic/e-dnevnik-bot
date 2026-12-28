@@ -634,9 +634,9 @@ func msgDedup(ctx context.Context, eDB *sqlitedb.Edb, wgFilter *sync.WaitGroup, 
 				return queue.OutboxRow(g)
 			}, aliases...)
 			if err != nil {
-				// The guard above cannot cover the write itself. Judged by ctx, not
-				// the error, which is the driver's to word: unflagged events
-				// re-scrape next run either way.
+				// The guard above cannot cover the wait for the database. Judged by
+				// ctx, not the error, which is the driver's to word: any error leaves
+				// the event unflagged, so it re-scrapes next run either way.
 				if ctx.Err() != nil {
 					return
 				}

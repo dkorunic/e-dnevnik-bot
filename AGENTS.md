@@ -61,6 +61,7 @@ Docs: a change to behaviour, flags, config keys, packages or tasks updates `READ
 ## Load-bearing invariants
 
 - **Shutdown-tolerant queue writes** (`queue/queue.go:StoreFailedMsgs`): the store detaches a cancelled ctx itself; messengers call it via `storeQueued` with the raw `ctx`. Do not move the detach back to call sites
+- **One SQLite connection, detached writes** (`sqlitedb/db.go:writeConn`): the ctx bounds only the wait for the connection, so a write error always means nothing changed. Callbacks of `CheckAndFlagOutbox` and `FetchAndStore` hold that connection and must not touch the store
 - **Two-level WaitGroup** (`routines.go:msgSend`): close every messenger channel *then* `wgInner.Wait()` — reversed order deadlocks. Fan-out is hand-rolled non-blocking (`dispatch()`: `select`/`default` → `storeOverflow` spill-to-queue), not `teivah/broadcast`
 - **Messenger panic guard** (`messenger/*.go`): entry points are `(err error)` with `defer recoverMessenger(..., inflight)`; set `inflight = &g` before processing a live msg, nil after / on the resend path, so a panic requeues it. Never hold a mutex across panic-able code under the guard (leaked lock hangs next cycle — see `ensureCalendarInit`)
 - **Poison-drop permanent errors** (`messenger/*.go`): `markNamePermanent` wraps `retry.Unrecoverable(permanentError{err})` — the inner sentinel survives `retry.Do` stripping so `isPermanentSendErr` detects it post-loop; permanent per-recipient failures are logged + skipped, not requeued

@@ -37,7 +37,8 @@ import (
 // fetch.
 const MaxQueueAge = 30 * 24 * time.Hour
 
-// Bounds writes detached after the caller's ctx is cancelled.
+// Bounds how long a write detached after the caller's ctx is cancelled waits for
+// the database connection. Once it has that, SQLite's busy_timeout does.
 const storeTimeout = 5 * time.Second
 
 // Separates the queue name from the sequence suffix. 0x00 cannot appear in a

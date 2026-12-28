@@ -109,9 +109,15 @@ These behaviours are not enforced by the type system or tests. Breaking them man
 
 ### Shutdown-tolerant queue writes — `internal/queue/queue.go:StoreFailedMsgs`
 
-`StoreFailedMsgs` swaps a cancelled context for a detached one (`detachedCtx`: `context.WithoutCancel` + `storeTimeout = 5s`). The purpose: when the main context is already cancelled (SIGTERM arrived mid-send), the final sqlite write to the failed-message queue **must still complete**, otherwise the message is lost forever.
+`StoreFailedMsgs` swaps a cancelled context for a detached one (`detachedCtx`: `context.WithoutCancel` + `storeTimeout = 5s`, which bounds the wait for the database connection). The purpose: when the main context is already cancelled (SIGTERM arrived mid-send), the final sqlite write to the failed-message queue **must still complete**, otherwise the message is lost forever.
 
 It lives inside the store, not at the call sites, so no send path can forget it. Do not move it back out, and do not add a raw variant: every queue write persists a message dedup has already flagged. Messengers call it through `storeQueued` (`internal/messenger/common.go`), which also logs the failure.
+
+### One connection, writes that outlive their context — `internal/sqlitedb/db.go:writeConn`
+
+An error from a write must mean that nothing changed. The SQLite driver breaks that: when the context ends during a statement it returns the context's error even if the statement completed, so a commit that SIGTERM caught read as failed. `msgDedup` then took the event for unflagged and dropped it, and dedup never re-fires a flagged event; a digest claim lost its week the same way. Every write therefore goes through `writeConn`: the caller's context bounds only the wait for the connection, and the write runs detached. Never pass the caller's context to a write statement. `TestWriteErrorMeansNothingChanged` ends it at every point where the driver looks.
+
+`SetMaxOpenConns(1)` belongs to that. Other writers wait in the pool, in order and until their context ends; with more connections they would sleep in `busy_timeout`, where a detached write holds up shutdown for 8 s. The price: the callbacks of `CheckAndFlagOutbox` and `FetchAndStore` run while their transaction holds the only connection, so one that touches the store waits for itself.
 
 ### Outbox: flagged events survive a hard kill — `routines.go`, `internal/queue/queue.go`
 

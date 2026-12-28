@@ -45,7 +45,7 @@ Root package `main`:
 | `msgtypes` | `Message` and `EventCode` (Grade, Exam, Reading, FinalGrade, NationalExam, ExamDigest, PortalDrift, Absence, Note) | none |
 | `fetch` | Portal HTTP client: SAML/SSO login, class list, grades, ICS, absences, notes. 120 s per request. Impersonates Chrome 158 | `enetx/surf` |
 | `scrape` | HTML to `Message`; retry; per-user budget of at least 20 min; drift checks (`drift.go`) | `goquery`, `retry-go/v5` |
-| `sqlitedb` | KV store on one `kv(key, value, expires_at)` table; 4 connections; expired-row sweep on open | `modernc.org/sqlite` |
+| `sqlitedb` | KV store on one `kv(key, value, expires_at)` table; one connection; expired-row sweep on open | `modernc.org/sqlite` |
 | `archive` | `--archive`: readable `events` table, upserted per sighting, separate file | `sqlitedb` |
 | `codec` | CBOR encoding of queued messages | `fxamacker/cbor/v2` |
 | `queue` | Per-messenger failed-message queues and the outbox | `sqlitedb`, `codec` |
@@ -144,7 +144,7 @@ Webhook endpoints are independent, so none of its failures stop the cycle.
 - Dedup is deliberately a single goroutine. Fan-out never blocks: a slow messenger spills to its queue.
 - `msgSend` closes every sink channel, then waits on `wgInner`.
 - A cycle runs to completion, bounded by the scrape budget and by `stopsCycle` and `MailCycleLimit` for sends.
-- On SIGTERM the context is cancelled. Queue writes detach from it (`context.WithoutCancel`, 5 s). Unflagged events are simply scraped again.
+- On SIGTERM the context is cancelled. A database write that has its connection completes regardless, so an error always means nothing changed. Queue writes also wait up to 5 s for that connection. Unflagged events are simply scraped again.
 - The systemd watchdog runs in `bgWG`, awaited for at most `exitDelay` (10 s).
 - `exitWithError` latches for the process lifetime and sets the exit status.
 - Poll jitter is continuous over `[0.9, 1.1)`. The poll interval has a 1 h floor and a one-year ceiling, which keeps the jittered value inside `time.Duration`.
