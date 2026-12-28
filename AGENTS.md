@@ -67,7 +67,7 @@ Docs: a change to behaviour, flags, config keys, packages or tasks updates `READ
 - **Poison-drop permanent errors** (`messenger/*.go`): `markNamePermanent` wraps `retry.Unrecoverable(permanentError{err})` — the inner sentinel survives `retry.Do` stripping so `isPermanentSendErr` detects it post-loop; permanent per-recipient failures are logged + skipped, not requeued
 - **Config errors are queued, never dropped** (`markConfigErr`): a bad token or login stops the cycle and keeps the message. Never classify an auth failure as permanent. Webhook endpoints are independent, so nothing there stops the cycle
 - **Outbox** (`routines.go`, `queue/queue.go`): `CheckAndFlagOutbox` writes the flag and outbox row in one transaction, so a hard kill cannot lose a flagged event; `enabledQueues` must stay in step with `msgSend`
-- **Dedup identity** (`scrape/helpers.go:cellValues`): `Message.Fields` is hashed, so changing which cells it emits re-alerts every stored event once; a changed class count does not (`classAliases`, `routines.go`)
+- **Dedup identity** (`scrape/helpers.go:cellValues`): `Message.Fields` is hashed, so changing which cells it emits re-alerts every stored event once; a changed class count does not (`classAliases`, `routines.go`). Grade rows equal in every cell carry a count from the second one on (`parseGrades`)
 - **Single-threaded dedup** (`routines.go:msgDedup`): do not parallelize
 - **Archive is fed before dedup** (`archive.go`): every scraped event, never gated on `forward`; failed users skipped; errors only warn
 - **First-run seeding is silent, per user** (`seed.go` + `msgDedup`): do not suppress. A newly scraped event code goes in `lateSeedCodes`, or upgrading alerts its whole history

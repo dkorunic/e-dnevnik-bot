@@ -653,3 +653,46 @@ func TestParseGradesCarriesSubjectAverage(t *testing.T) {
 		}
 	}
 }
+
+// Two grades entered on one day in one element and without a note are equal in
+// every cell, so they shared one dedup identity and only the first ever alerted.
+// The first keeps its identity: changing that would alert every stored grade.
+func TestParseGradesTellsIdenticalRowsApart(t *testing.T) {
+	t.Parallel()
+
+	start := strings.Index(gradesTableWithNotes, `		<div class="row ">`)
+	end := strings.LastIndex(gradesTableWithNotes, "\t</div>\n</div>")
+	row := gradesTableWithNotes[start:end]
+	html := gradesTableWithNotes[:start] + strings.Repeat(row, 3) + gradesTableWithNotes[end:]
+
+	ch := make(chan msgtypes.Message, 4)
+
+	if err := parseGrades(t.Context(), ch, "testuser", []byte(html), false, "ClassA"); err != nil {
+		t.Fatalf("parseGrades failed: %v", err)
+	}
+
+	close(ch)
+
+	cells := []string{"8.9.", "08.09.2026. Inicijalni ispit znanja", "stvaralaštvo", "5"}
+	headers := []string{"Datum", "Bilješka", "Element vrednovanja", "Ocjena"}
+	want := []struct{ descriptions, fields []string }{
+		{headers, cells},
+		{slices.Concat(headers, []string{"Istovjetan upis"}), slices.Concat(cells, []string{"2. put"})},
+		{slices.Concat(headers, []string{"Istovjetan upis"}), slices.Concat(cells, []string{"3. put"})},
+	}
+
+	got := collect(ch)
+	if len(got) != len(want) {
+		t.Fatalf("got %d messages, want %d", len(got), len(want))
+	}
+
+	for i, m := range got {
+		if !slices.Equal(m.Descriptions, want[i].descriptions) || !slices.Equal(m.Fields, want[i].fields) {
+			t.Errorf("row %d = %q %q, want %q %q", i+1, m.Descriptions, m.Fields, want[i].descriptions, want[i].fields)
+		}
+
+		if m.Average != "5,00" {
+			t.Errorf("row %d: Average = %q, want 5,00", i+1, m.Average)
+		}
+	}
+}

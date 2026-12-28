@@ -104,7 +104,13 @@ func logEmptyResult(doc *goquery.Document, username, what string) {
 		what, username)
 }
 
-// parseGrades emits one message per grade row, per subject.
+// repeatDescription labels the count on a grade row equal in every cell to an
+// earlier one of its subject.
+const repeatDescription = "Istovjetan upis"
+
+// parseGrades emits one message per grade row, per subject. Fields is the dedup
+// identity, so equal rows would alert once: the second and later ones carry their
+// count. It starts at two because marking the first would re-alert every grade.
 func parseGrades(ctx context.Context, ch chan<- msgtypes.Message, username string, rawGrades []byte, multiClass bool, className string) error {
 	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(rawGrades))
 	if err != nil {
@@ -150,8 +156,19 @@ func parseGrades(ctx context.Context, ch chan<- msgtypes.Message, username strin
 				})
 
 			average := subjectAverage(descriptions, rows)
+			seen := make(map[string]int, len(rows))
 
 			for _, fields := range rows {
+				descriptions := descriptions
+
+				key := strings.Join(fields, "\x00")
+				seen[key]++
+
+				if n := seen[key]; n > 1 {
+					descriptions = slices.Concat(descriptions, []string{repeatDescription})
+					fields = slices.Concat(fields, []string{strconv.Itoa(n) + ". put"})
+				}
+
 				select {
 				case ch <- msgtypes.Message{
 					Code:         msgtypes.Grade,

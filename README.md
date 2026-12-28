@@ -152,6 +152,7 @@ The configuration is read once at startup; restart the bot after changing a pass
 - **Undelivered alerts are queued** per backend and retried on later polls, for up to 30 days. Recipients already reached are not sent a duplicate.
 - **Seen events expire after 9000 hours** (about a year).
 - **A changed event is a new event.** Editing a grade's note, for example, alerts again.
+- **Equal grades alert one by one.** A grade equal in every column to an earlier one of its subject, such as two fives from the same lesson, is marked `Istovjetan upis: 2. put`.
 - **With more than one active class, subjects are named `Subject / Class`.** Gaining or finishing a class changes those names without repeating alerts.
 
 ## Configuration
