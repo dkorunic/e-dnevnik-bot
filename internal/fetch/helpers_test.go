@@ -406,6 +406,30 @@ func TestGetGenericBodyTooLarge(t *testing.T) {
 	}
 }
 
+// A note cut inside a character is broken UTF-8, which the queue can store but
+// not decode again, so its alert would be dropped. Browsers replace it as well.
+func TestGetGenericRepairsBrokenUTF8(t *testing.T) {
+	t.Parallel()
+
+	c := newStubClient(t.Context(), roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader("odličan \xc4</pre> č")),
+			Header:     make(http.Header),
+			Request:    req,
+		}, nil
+	}))
+
+	body, err := c.getGeneric(GradeAllURL)
+	if err != nil {
+		t.Fatalf("getGeneric() failed: %v", err)
+	}
+
+	if want := "odličan \uFFFD</pre> č"; string(body) != want {
+		t.Errorf("getGeneric() = %q, want %q", body, want)
+	}
+}
+
 // TestGetGenericExactlyMaxBodySize checks the boundary is inclusive: a body of
 // exactly MaxBodySize must be accepted, not rejected by an off-by-one.
 func TestGetGenericExactlyMaxBodySize(t *testing.T) {

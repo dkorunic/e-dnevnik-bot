@@ -169,6 +169,8 @@ A user's first run stores hashes but forwards nothing. This prevents flooding on
 
 `cellValues` is the single reader for grades, national exams and readings. Keep it that way — these were once three separate `div.cell > span` reads, and fixing only the grades one left the others dropping span-less cells and shifting later values a column left. The final-grade row is deliberately off this path: a single label/value row that compacts empty cells on purpose.
 
+All text enters through `readBody` (`internal/fetch/helpers.go`), which replaces broken UTF-8 as a browser does. Keep that: CBOR stores such text but refuses to decode it, so the queue would drop the alert.
+
 Course pages wrap tables in `div.tab-content` (observed: one, `.active`, with `data-schoolyear`); `/grade/all` has no wrapper. Reaching through it needs a descendant combinator, which would also reach inactive years, so every table reader is gated on `tabScope.includes`. It fails open on both no tabs and no `.active` — a silent empty scrape reads as a quiet school day, which is worse than a duplicate.
 
 ### Weekly exam digest — `digest.go`, `routines.go:msgDedup`

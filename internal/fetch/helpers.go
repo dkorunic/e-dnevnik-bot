@@ -105,7 +105,8 @@ func (c *Client) do(req *surf.Request) (*surf.Response, error) {
 	return resp, nil
 }
 
-// readBody returns the response body, capped at MaxBodySize.
+// readBody returns the response body, capped at MaxBodySize and, as in a browser,
+// valid UTF-8: the queue cannot decode anything else.
 //
 // The limit sits one byte high because surf's Limit truncates silently: reading
 // MaxBodySize+1 is what separates a body at the ceiling from one that overran it.
@@ -119,7 +120,7 @@ func readBody(resp *surf.Response) ([]byte, error) {
 		return nil, fmt.Errorf("%w: %v", ErrBodyTooLarge, resp.URL)
 	}
 
-	return body, nil
+	return bytes.ToValidUTF8(body, []byte("\uFFFD")), nil
 }
 
 // rememberURL records where the response actually landed, so the next request's
