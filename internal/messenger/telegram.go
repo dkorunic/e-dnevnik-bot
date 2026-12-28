@@ -5,9 +5,11 @@ package messenger
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -135,8 +137,7 @@ func markTelegramPermanent(err error) error {
 		return markConfigErr(err)
 	}
 
-	var mig *bot.MigrateError
-	if errors.As(err, &mig) ||
+	if _, migrated := telegramMigratedTo(err); migrated ||
 		errors.Is(err, bot.ErrorForbidden) ||
 		errors.Is(err, bot.ErrorBadRequest) ||
 		errors.Is(err, bot.ErrorConflict) {
@@ -145,6 +146,24 @@ func markTelegramPermanent(err error) error {
 	}
 
 	return err
+}
+
+// telegramMigratedTo returns the supergroup ID a chat was upgraded to. The
+// library decodes it into an int, which no such ID fits on a 32-bit build: there
+// it is found only in the decode error.
+func telegramMigratedTo(err error) (int64, bool) {
+	if mig, ok := errors.AsType[*bot.MigrateError](err); ok {
+		return int64(mig.MigrateToChatID), true
+	}
+
+	ute, ok := errors.AsType[*json.UnmarshalTypeError](err)
+	if !ok || !strings.HasSuffix(ute.Field, "migrate_to_chat_id") {
+		return 0, false
+	}
+
+	id, err := strconv.ParseInt(strings.TrimPrefix(ute.Value, "number "), 10, 64)
+
+	return id, err == nil
 }
 
 // processTelegram sends g as HTML to each chat ID, re-queueing on partial or
@@ -195,13 +214,13 @@ func processTelegram(ctx context.Context, eDB *sqlitedb.Edb, g msgtypes.Message,
 
 		err = sendTelegramMsg(ctx, &msg, retries)
 		if err != nil {
-			if mig, ok := errors.AsType[*bot.MigrateError](err); ok {
+			if id, ok := telegramMigratedTo(err); ok {
 				// Upgraded to a supergroup: remap, persist the new ID, and
 				// deliver there now.
-				newID := strconv.Itoa(mig.MigrateToChatID)
+				newID := strconv.FormatInt(id, 10)
 
 				logger.Warn().Msgf("Telegram: chat %v was migrated to supergroup %v — remapping and updating configuration",
-					u, mig.MigrateToChatID)
+					u, newID)
 
 				telegramMigratedIDsMu.Lock()
 				telegramMigratedIDs[origID] = newID
@@ -209,7 +228,7 @@ func processTelegram(ctx context.Context, eDB *sqlitedb.Edb, g msgtypes.Message,
 
 				telegramPersistChatID(ctx, origID, newID)
 
-				msg.ChatID = int64(mig.MigrateToChatID)
+				msg.ChatID = id
 				u = newID
 				err = sendTelegramMsg(ctx, &msg, retries)
 			}

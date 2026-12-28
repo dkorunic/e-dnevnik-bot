@@ -5,6 +5,8 @@ package messenger
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -391,5 +393,39 @@ func TestProcessTelegramStopsOnRevokedToken(t *testing.T) {
 	queued := queue.FetchFailedMsgs(context.Background(), eDB, TelegramQueueName)
 	if len(queued) != 1 || len(queued[0].Msg.SkipRecipients) != 0 {
 		t.Errorf("queued %+v, want the message once with no recipient skipped", queued)
+	}
+}
+
+// The library decodes the new ID into an int, which a 32-bit build cannot do for
+// any supergroup: there the upgrade shows up as a decode error only.
+func TestTelegramMigrationOn32Bit(t *testing.T) {
+	t.Parallel()
+
+	// decode is the library's response handling with an int as wide as on ARMv7.
+	decode := func(body string) error {
+		var r struct {
+			Parameters struct {
+				RetryAfter      int32 `json:"retry_after"`
+				MigrateToChatID int32 `json:"migrate_to_chat_id"`
+			} `json:"parameters"`
+		}
+
+		return fmt.Errorf("error decode response body for method %s, %s, %w", "sendMessage", body, json.Unmarshal([]byte(body), &r))
+	}
+
+	upgraded := decode(`{"ok":false,"error_code":400,"parameters":{"migrate_to_chat_id":-1001234567890}}`)
+
+	if id, ok := telegramMigratedTo(upgraded); !ok || id != -1001234567890 {
+		t.Errorf("telegramMigratedTo(%v) = %v, %v; want -1001234567890", upgraded, id, ok)
+	}
+
+	if err := markTelegramPermanent(upgraded); !isPermanentSendErr(err) {
+		t.Error("the old chat ID is dead, so retrying it is pointless")
+	}
+
+	other := decode(`{"ok":false,"error_code":429,"parameters":{"retry_after":-1001234567890}}`)
+
+	if id, ok := telegramMigratedTo(other); ok {
+		t.Errorf("telegramMigratedTo(%v) = %v, want no migration", other, id)
 	}
 }
