@@ -188,3 +188,56 @@ func TestScrapersRecordsSkippedCodes(t *testing.T) {
 		})
 	}
 }
+
+// One account whose pages trip a bug must not take the daemon down, and with it
+// every other account's alerts, on every restart anew.
+// Not parallel: swaps scrapeUser and the exitWithError latch.
+func TestScrapersContainAPanic(t *testing.T) {
+	origScrape := scrapeUser
+	scrapeUser = func(_ context.Context, ch chan<- msgtypes.Message, user, _ string, _ uint) error {
+		if user == "a@skole.hr" {
+			panic("boom")
+		}
+
+		ch <- msgtypes.Message{Username: user}
+
+		return nil
+	}
+
+	origExit := exitWithError.Load()
+
+	t.Cleanup(func() {
+		scrapeUser = origScrape
+
+		exitWithError.Store(origExit)
+	})
+
+	exitWithError.Store(false)
+
+	r := uint(1)
+	origRetries := retries
+	retries = &r
+
+	t.Cleanup(func() { retries = origRetries })
+
+	var wg sync.WaitGroup
+
+	failed := &userSet{}
+	cfg := config.TomlConfig{User: []config.User{{Username: "a@skole.hr"}, {Username: "b@skole.hr"}}}
+	ch := make(chan msgtypes.Message, 1)
+
+	scrapers(t.Context(), &wg, ch, cfg, failed)
+	wg.Wait()
+
+	if len(ch) != 1 {
+		t.Error("the other user's event did not arrive")
+	}
+
+	if !failed.has("a@skole.hr") || failed.has("b@skole.hr") {
+		t.Error("only the user whose scrape panicked must count as failed: no seed marker or digest claim on a partial view")
+	}
+
+	if !exitWithError.Load() {
+		t.Error("a panicked scrape did not fail the run")
+	}
+}

@@ -145,6 +145,7 @@ Webhook endpoints are independent, so none of its failures stop the cycle.
 - `msgSend` closes every sink channel, then waits on `wgInner`.
 - A cycle runs to completion, bounded by the scrape budget and by `stopsCycle` and `MailCycleLimit` for sends.
 - On SIGTERM the context is cancelled. A database write that has its connection completes regardless, so an error always means nothing changed. Queue writes also wait up to 5 s for that connection. Unflagged events are simply scraped again.
+- A panic fails one user's scrape, one messenger, or the cycle's dedup or fan-out, not the process.
 - The systemd watchdog runs in `bgWG`, awaited for at most `exitDelay` (10 s).
 - `exitWithError` latches for the process lifetime and sets the exit status.
 - Poll jitter is continuous over `[0.9, 1.1)`. The poll interval has a 1 h floor and a one-year ceiling, which keeps the jittered value inside `time.Duration`.

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	runtimedebug "runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -120,6 +121,16 @@ func scrapers(ctx context.Context, wgScrape *sync.WaitGroup, gradesScraped chan<
 
 	for _, i := range cfg.User {
 		wgScrape.Go(func() {
+			// A bug that one account's pages trip must not stop the others.
+			defer func() {
+				if r := recover(); r != nil {
+					logger.Error().Msgf("%v %v: scraper panicked: %v", ErrScrapingUser, i.Username, r)
+					logger.Debug().Msgf("%s", runtimedebug.Stack())
+					failed.add(i.Username)
+					exitWithError.Store(true)
+				}
+			}()
+
 			err := scrapeUser(ctx, gradesScraped, i.Username, i.Password, *retries)
 
 			// Complete, so not a failure: only those codes' seed markers wait.

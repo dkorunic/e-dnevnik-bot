@@ -13,8 +13,8 @@ import (
 // TestFormattersTolerateMismatchedFieldCounts guards the min() bound every
 // formatter shares. Descriptions come from a header row and values from data
 // rows, so portal HTML drift makes them different lengths; indexing the longer
-// one panics. Scrapers run with no panic guard, so that takes down the process
-// rather than degrading one messenger.
+// one panics. The messengers' panic guard queues the message again, so it would
+// panic every cycle and block all behind it.
 func TestFormattersTolerateMismatchedFieldCounts(t *testing.T) {
 	t.Parallel()
 
